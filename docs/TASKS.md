@@ -15,7 +15,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [x] **0.3 API quality tools.** Ruff, type checking, pytest. *Check:* all three pass.
 - [x] **0.4 Settings.** Typed config from `.env`, plus `.env.example`. *Check:* a missing required setting gives a clear startup error.
 - [x] **0.5 Database.** Postgres + pgvector in Docker Compose, bound to `127.0.0.1`. *Check:* the vector extension loads and data survives a restart.
-- [ ] **0.6 Migrations.** SQLAlchemy and Alembic connected to the database. *Check:* migrate up and down cleanly; `/health` reports database status.
+- [x] **0.6 Migrations.** SQLAlchemy and Alembic connected to the database. *Check:* migrate up and down cleanly; `/health` reports database status.
 - [ ] **0.7 Worker.** Procrastinate worker with a test job. *Check:* a queued job runs, and a failing job is retried.
 - [ ] **0.8 Web skeleton.** Next.js, TypeScript and Tailwind page showing API health. *Check:* the page shows "connected".
 - [ ] **0.9 One-command start.** API, worker and web added to Compose. *Check:* `docker compose up` starts everything healthy from scratch.

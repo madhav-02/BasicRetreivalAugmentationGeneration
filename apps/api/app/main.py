@@ -2,15 +2,22 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.routes import health
 from app.settings import get_settings
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    get_settings()  # fail at startup, not on the first request
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    engine = create_async_engine(
+        get_settings().database_url,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 3},
+    )
+    app.state.engine = engine
     yield
+    await engine.dispose()
 
 
 app = FastAPI(title="RAG API", lifespan=lifespan)
