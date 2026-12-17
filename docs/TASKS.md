@@ -4,6 +4,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 **Rules**
 - A task is ticked only after its check has been run and passed.
+- Nothing is committed until you approve it.
 - Tests are written inside the task they cover, not saved for later.
 - Tasks marked **[You]** need something only you can do.
 - Tasks marked **[$]** call paid APIs. Expected cost is stated before the first run.
@@ -16,7 +17,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [x] **0.4 Settings.** Typed config from `.env`, plus `.env.example`. *Check:* a missing required setting gives a clear startup error.
 - [x] **0.5 Database.** Postgres + pgvector in Docker Compose, bound to `127.0.0.1`. *Check:* the vector extension loads and data survives a restart.
 - [x] **0.6 Migrations.** SQLAlchemy and Alembic connected to the database. *Check:* migrate up and down cleanly; `/health` reports database status.
-- [ ] **0.7 Worker.** Procrastinate worker with a test job. *Check:* a queued job runs, and a failing job is retried.
+- [x] **0.7 Worker.** Procrastinate worker with a test job. *Check:* a queued job runs, and a failing job is retried.
 - [ ] **0.8 Web skeleton.** Next.js, TypeScript and Tailwind page showing API health. *Check:* the page shows "connected".
 - [ ] **0.9 One-command start.** API, worker and web added to Compose. *Check:* `docker compose up` starts everything healthy from scratch.
 - [ ] **0.10 CI.** GitHub Actions workflow for lint, types and tests. *Check:* the same commands pass locally. It runs on GitHub only if you choose to push there.
