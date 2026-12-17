@@ -21,12 +21,18 @@ async def broken() -> None:
     raise RuntimeError("permanent failure")
 
 
-async def run_jobs() -> tuple[Status, Status, Status]:
+async def run_jobs() -> list[Status]:
     async with job_app.open_async():
         ids = [await ping.defer_async(), await flaky.defer_async(), await broken.defer_async()]
-        await job_app.run_worker_async(wait=False, install_signal_handlers=False)
-        ok, retried, failed = [await job_app.job_manager.get_job_status_async(i) for i in ids]
-        return ok, retried, failed
+        # A retry can be due a moment after the worker's last look at the queue, because the
+        # database has its own clock. So keep running the worker until every job has finished.
+        async with asyncio.timeout(10):
+            while True:
+                await job_app.run_worker_async(wait=False, install_signal_handlers=False)
+                statuses = [await job_app.job_manager.get_job_status_async(i) for i in ids]
+                if all(s in (Status.SUCCEEDED, Status.FAILED) for s in statuses):
+                    return statuses
+                await asyncio.sleep(0.05)
 
 
 def test_jobs_run_retry_and_give_up(database: None) -> None:

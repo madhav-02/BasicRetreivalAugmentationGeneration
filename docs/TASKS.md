@@ -26,7 +26,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 **Ingestion**
 - [ ] **1.1 [You] Keys and documents.** Put Anthropic and Voyage keys in `.env`; add 5-10 real documents to a git-ignored folder. *Check:* settings load without printing the keys.
-- [ ] **1.2 Document tables.** `documents` and `chunks` with migration. *Check:* deleting a document deletes its chunks.
+- [x] **1.2 Document tables.** `documents` and `chunks` with migration. *Check:* deleting a document deletes its chunks.
 - [ ] **1.3 Upload.** Save a PDF, hash it, reject duplicates, wrong types and oversized files. *Check:* tests cover each case.
 - [ ] **1.4 Parsing.** Docling behind a small parser interface, returning text, headings and pages. *Check:* review the output of your hardest PDF together.
 - [ ] **1.5 Chunking.** Structure-aware splitting at about 500 tokens. *Check:* tests for size, headings, page numbers and tables.

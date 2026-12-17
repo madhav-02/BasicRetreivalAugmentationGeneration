@@ -10,6 +10,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 from app.main import app
 from app.settings import get_settings
@@ -36,3 +37,14 @@ def database(alembic_config: Config) -> None:
 def client(database: None) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def session(database: None) -> Iterator[Session]:
+    """A database session whose changes are undone after the test."""
+    engine = create_engine(get_settings().database_url)
+    with engine.connect() as connection, connection.begin() as transaction:
+        with Session(connection, join_transaction_mode="create_savepoint") as db_session:
+            yield db_session
+        transaction.rollback()
+    engine.dispose()
