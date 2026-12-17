@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.routes import health
+from app.routes import documents, health
 from app.settings import get_settings
 
 
@@ -22,3 +22,4 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="RAG API", lifespan=lifespan)
 app.include_router(health.router)
+app.include_router(documents.router)

@@ -2,6 +2,7 @@
 
 # Build and start everything, and wait until it is healthy
 up:
+	mkdir -p data/uploads
 	docker compose up --build --detach --wait db api worker web
 
 # Stop everything; your data is kept

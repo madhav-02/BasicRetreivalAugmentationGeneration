@@ -1,6 +1,7 @@
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import SecretStr, ValidationError
+from pydantic import PositiveInt, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -17,6 +18,17 @@ class Settings(BaseSettings):
     postgres_db: str = "rag"
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5433
+
+    data_dir: Path = Path("../../data")
+    max_upload_mb: PositiveInt = 50
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.data_dir / "uploads"
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
     @property
     def database_url(self) -> URL:

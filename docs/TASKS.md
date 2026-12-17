@@ -4,7 +4,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 **Rules**
 - A task is ticked only after its check has been run and passed.
-- Nothing is committed until you approve it.
+- Nothing is committed until you approve it. Approved commits are pushed to `origin main`.
 - Tests are written inside the task they cover, not saved for later.
 - Tasks marked **[You]** need something only you can do.
 - Tasks marked **[$]** call paid APIs. Expected cost is stated before the first run.
@@ -27,7 +27,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 **Ingestion**
 - [ ] **1.1 [You] Keys and documents.** Put Anthropic and Voyage keys in `.env`; add 5-10 real documents to a git-ignored folder. *Check:* settings load without printing the keys.
 - [x] **1.2 Document tables.** `documents` and `chunks` with migration. *Check:* deleting a document deletes its chunks.
-- [ ] **1.3 Upload.** Save a PDF, hash it, reject duplicates, wrong types and oversized files. *Check:* tests cover each case.
+- [x] **1.3 Upload.** Save a PDF, hash it, reject duplicates, wrong types and oversized files. *Check:* tests cover each case.
 - [ ] **1.4 Parsing.** Docling behind a small parser interface, returning text, headings and pages. *Check:* review the output of your hardest PDF together.
 - [ ] **1.5 Chunking.** Structure-aware splitting at about 500 tokens. *Check:* tests for size, headings, page numbers and tables.
 - [ ] **1.6 Embedding client. [$]** Voyage client with batching, timeouts and retries. *Check:* fake-provider tests pass, then one real call returns 1024 numbers.
@@ -40,7 +40,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [ ] **1.11 Streaming endpoint. [$]** Stream text, citations, completion and errors to the browser. *Check:* text arrives progressively; a provider error ends the stream cleanly.
 
 **Interface**
-- [ ] **1.12 Upload page.** Upload a file and watch its status. *Check:* works in the browser.
+- [ ] **1.12 Upload page.** Upload a file and watch its status. Block other websites from sending requests to the local API. *Check:* works in the browser.
 - [ ] **1.13 Ask page. [$]** Question box, streamed answer, citation list. *Check:* full flow works in the browser with a real PDF.
 
 ## Phase 2: Evals

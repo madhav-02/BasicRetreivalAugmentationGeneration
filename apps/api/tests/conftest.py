@@ -40,6 +40,17 @@ def client(database: None) -> Iterator[TestClient]:
 
 
 @pytest.fixture
+def uploads_dir(database: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Sends uploads to a temporary folder, and removes uploaded documents afterwards."""
+    monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    yield tmp_path / "uploads"
+    engine = create_engine(get_settings().database_url)
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE documents CASCADE"))
+    engine.dispose()
+
+
+@pytest.fixture
 def session(database: None) -> Iterator[Session]:
     """A database session whose changes are undone after the test."""
     engine = create_engine(get_settings().database_url)
