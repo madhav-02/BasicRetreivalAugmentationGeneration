@@ -12,7 +12,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 - [x] **0.1 Repository.** `git init`, folder layout, `.gitignore`, README. *Check:* `.env` and uploaded files are ignored by git.
 - [x] **0.2 API skeleton.** FastAPI project on Python 3.12 with `uv`, and a `/health` route. *Check:* `/health` returns OK.
-- [ ] **0.3 API quality tools.** Ruff, type checking, pytest. *Check:* all three pass.
+- [x] **0.3 API quality tools.** Ruff, type checking, pytest. *Check:* all three pass.
 - [ ] **0.4 Settings.** Typed config from `.env`, plus `.env.example`. *Check:* a missing required setting gives a clear startup error.
 - [ ] **0.5 Database.** Postgres + pgvector in Docker Compose, bound to `127.0.0.1`. *Check:* the vector extension loads and data survives a restart.
 - [ ] **0.6 Migrations.** SQLAlchemy and Alembic connected to the database. *Check:* migrate up and down cleanly; `/health` reports database status.
