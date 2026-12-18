@@ -1,4 +1,4 @@
-.PHONY: up down db check check-api check-web
+.PHONY: up down db check check-api check-web check-worker
 
 # Build and start everything, and wait until it is healthy
 up:
@@ -20,3 +20,9 @@ check-api:
 
 check-web:
 	cd apps/web && npm run lint && npm run typecheck && npm run build
+
+# Reads a PDF inside the running worker, where fonts and models differ from your machine
+check-worker:
+	docker compose cp apps/api/tests/fixtures/handbook.pdf worker:/tmp/handbook.pdf
+	docker compose exec -T worker python -W ignore -m app.ingestion.parsing /tmp/handbook.pdf \
+		| grep -F "1 Leave > 1.1 Annual leave"

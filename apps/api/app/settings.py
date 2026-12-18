@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("../../data")
     max_upload_mb: PositiveInt = 50
+    # Where the PDF reading models are. If unset, they are downloaded on first use.
+    docling_models_dir: Path | None = None
 
     @property
     def uploads_dir(self) -> Path:

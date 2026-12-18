@@ -1,7 +1,9 @@
 name: rag
 
 x-api: &api
-  build: apps/api
+  build:
+    context: apps/api
+    target: api
   image: rag-api
   environment:
     POSTGRES_HOST: db
@@ -56,7 +58,10 @@ services:
 
   worker:
     <<: *api
-    command: ["python", "-m", "procrastinate", "--app=app.jobs.job_app", "worker", "--concurrency=1"]
+    build:
+      context: apps/api
+      target: worker
+    image: rag-worker
     depends_on:
       migrate:
         condition: service_completed_successfully
