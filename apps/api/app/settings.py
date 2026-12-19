@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     # Where the PDF reading models are. If unset, they are downloaded on first use.
     docling_models_dir: Path | None = None
 
+    # Turns text into embeddings. Only needed by code that embeds; the rest runs without it.
+    voyage_api_key: SecretStr | None = None
+    embedding_model: str = "voyage-4"
+    # Most estimated tokens sent in one embedding request. Kept small so a new account's
+    # low per-minute limit is never exceeded by a single request. Raise it once billing
+    # is set up on Voyage, for faster ingestion of large documents.
+    embedding_batch_tokens: PositiveInt = 6000
+
     @property
     def uploads_dir(self) -> Path:
         return self.data_dir / "uploads"
