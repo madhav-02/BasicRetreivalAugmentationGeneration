@@ -1,9 +1,14 @@
 """Background jobs, queued in Postgres and run by a separate worker process."""
 
 import logging
+from contextlib import AbstractAsyncContextManager
+from uuid import UUID
 
-from procrastinate import App, PsycopgConnector
+from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
+from app.ingestion.pipeline import ingest_document, mark_failed
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -32,3 +37,33 @@ async def ping() -> str:
     """Does nothing except prove the worker is running."""
     logger.info("pong")
     return "pong"
+
+
+# An embedding outage often lasts minutes, longer than the embedder's own retries. So the
+# whole job is tried again after 5, 25 and 125 seconds, then the document is marked failed.
+# (Procrastinate's max_attempts counts the retries, not the first run.)
+INGEST_RETRY = RetryStrategy(max_attempts=3, exponential_wait=5, retry_exceptions={EmbeddingError})
+
+
+def make_embedder() -> AbstractAsyncContextManager[Embedder]:
+    """Replaced in tests, so they never call Voyage."""
+    return VoyageEmbedder.from_settings()
+
+
+@job_app.task(name="ingest_document", retry=INGEST_RETRY, pass_context=True)
+async def ingest(context: JobContext, document_id: str) -> None:
+    """Reads, splits and embeds one uploaded document, then stores its passages."""
+    engine = create_async_engine(get_settings().database_url)
+    try:
+        async with make_embedder() as embedder:
+            await ingest_document(engine, UUID(document_id), embedder)
+    except Exception as error:
+        strategy = context.task.retry_strategy if context.task else None
+        retrying = strategy and strategy.get_retry_decision(exception=error, job=context.job)
+        if not retrying:
+            unexpected = "Indexing failed unexpectedly."
+            reason = str(error) if isinstance(error, EmbeddingError) else unexpected
+            await mark_failed(engine, UUID(document_id), reason)
+        raise
+    finally:
+        await engine.dispose()
