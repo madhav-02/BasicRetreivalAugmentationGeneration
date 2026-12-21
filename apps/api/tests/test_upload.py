@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from sqlalchemy import create_engine, text
 
+from app import jobs
 from app.routes.documents import display_name
 from app.settings import get_settings
 
@@ -33,6 +35,38 @@ def test_pdf_is_saved_and_queued(client: TestClient, uploads_dir: Path) -> None:
     saved = uploads_dir / f"{hashlib.sha256(PDF).hexdigest()}.pdf"
     assert saved.read_bytes() == PDF
     assert stored_files(uploads_dir) == [saved.name]
+    assert queued_jobs(body["id"]) == [("ingest_document", body["id"], "todo")]
+
+
+def queued_jobs(document_id: str) -> list[tuple[str, str, str]]:
+    engine = create_engine(get_settings().database_url)
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT task_name, lock, status FROM jobs.procrastinate_jobs"
+                " WHERE args->>'document_id' = :id"
+            ),
+            {"id": document_id},
+        )
+        result = [(r.task_name, r.lock, str(r.status)) for r in rows]
+    engine.dispose()
+    return result
+
+
+def test_upload_is_undone_if_indexing_cannot_be_queued(
+    client: TestClient, uploads_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken_queue(*args: object, **kwargs: object) -> None:
+        raise ConnectionError("queue unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(jobs.ingest, "configure", broken_queue)
+        response = upload(client, PDF)
+    assert response.status_code == 503
+    assert "Try again" in response.json()["detail"]
+
+    # Not refused as a duplicate of the upload that failed.
+    assert upload(client, PDF).status_code == 201
 
 
 def test_same_contents_under_another_name_is_a_duplicate(

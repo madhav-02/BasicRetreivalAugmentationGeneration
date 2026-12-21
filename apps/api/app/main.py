@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.jobs import job_app
 from app.routes import documents, health
 from app.settings import get_settings
 
@@ -16,7 +17,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         connect_args={"connect_timeout": 3},
     )
     app.state.engine = engine
-    yield
+    # Opened so uploads can queue indexing jobs for the worker.
+    async with job_app.open_async():
+        yield
     await engine.dispose()
 
 

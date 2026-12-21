@@ -1,18 +1,22 @@
 import asyncio
+import logging
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.datastructures import UploadFile
 
 from app.db.models import Document, DocumentStatus
 from app.db.session import SessionDep
 from app.ingestion.storage import EmptyFileError, FileTooLargeError, NotAPdfError, save_pdf
+from app.jobs import ingest
 from app.settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -66,6 +70,7 @@ def display_name(filename: str | None) -> str:
         411: {"description": "Upload size not declared"},
         413: {"description": "File too large"},
         415: {"description": "Not a PDF"},
+        503: {"description": "Indexing could not be started"},
     },
 )
 async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
@@ -109,4 +114,15 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
             select(Document.filename).where(Document.sha256 == saved.sha256)
         )
         raise HTTPException(409, f"This file was already uploaded as “{existing}”")
+
+    # The lock stops two jobs for the same document from running at once.
+    try:
+        await ingest.configure(lock=str(document.id)).defer_async(document_id=str(document.id))
+    except Exception:
+        # Without a job the document would wait forever, so forget it. Uploading the file
+        # again then works instead of being refused as a duplicate.
+        logger.exception("Could not queue indexing for document %s", document.id)
+        await session.execute(delete(Document).where(Document.id == document.id))
+        await session.commit()
+        raise HTTPException(503, "Indexing could not be started. Try again.") from None
     return DocumentOut.model_validate(document)
