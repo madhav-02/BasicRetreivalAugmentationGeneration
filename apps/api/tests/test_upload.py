@@ -137,3 +137,25 @@ def test_missing_file_is_rejected(client: TestClient, uploads_dir: Path) -> None
 )
 def test_display_name(given: str | None, shown: str) -> None:
     assert display_name(given) == shown
+
+
+def test_documents_are_listed_newest_first_with_status(
+    client: TestClient, uploads_dir: Path
+) -> None:
+    assert client.get("/documents").json() == []
+    first = upload(client, PDF, "first.pdf").json()
+    second = upload(client, PDF + b" v2", "second.pdf").json()
+
+    listed = client.get("/documents").json()
+    assert [d["filename"] for d in listed] == ["second.pdf", "first.pdf"]
+    assert [d["id"] for d in listed] == [second["id"], first["id"]]
+    assert all(d["status"] == "queued" for d in listed)
+    assert set(listed[0]) == {
+        "id",
+        "filename",
+        "size_bytes",
+        "status",
+        "error",
+        "page_count",
+        "created_at",
+    }

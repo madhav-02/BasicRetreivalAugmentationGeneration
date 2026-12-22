@@ -126,3 +126,12 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
         await session.commit()
         raise HTTPException(503, "Indexing could not be started. Try again.") from None
     return DocumentOut.model_validate(document)
+
+
+@router.get("")
+async def list_documents(session: SessionDep) -> list[DocumentOut]:
+    """Every document, newest first, with its indexing status."""
+    documents = await session.scalars(
+        select(Document).order_by(Document.created_at.desc(), Document.id.desc())
+    )
+    return [DocumentOut.model_validate(d) for d in documents]
