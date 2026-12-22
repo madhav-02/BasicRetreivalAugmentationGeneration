@@ -13,6 +13,7 @@ from app.generation.answer import (
     is_not_found,
     source_label,
 )
+from app.generation.citations import Citation
 from app.generation.llm import Finished, Message, StreamEvent, TextDelta
 from app.retrieval.search import Hit
 
@@ -97,7 +98,9 @@ def test_answer_comes_back_with_its_passages_and_token_counts() -> None:
     assert answer == Answer(
         text="You get 25 days of annual leave [1].",
         found=True,
+        citations=[Citation(1, LEAVE)],
         passages=[LEAVE, TAXIS],
+        invalid_citations=[],
         input_tokens=100,
         output_tokens=20,
     )
@@ -120,10 +123,30 @@ def test_partial_answer_mentioning_the_refusal_still_counts_as_found() -> None:
 def test_no_passages_means_no_model_call() -> None:
     model = ScriptedModel("should not be used")
     answer = ask(model, [])
-    assert answer == Answer(NOT_FOUND, found=False, passages=[], input_tokens=0, output_tokens=0)
+    assert answer == Answer(NOT_FOUND, False, [], [], [], input_tokens=0, output_tokens=0)
     assert model.received == []
 
 
 def test_cut_off_answer_is_flagged() -> None:
     answer = ask(ScriptedModel("You get 25 days", truncated=True), [LEAVE])
     assert answer.text.endswith("(The answer was cut off because it was too long.)")
+
+
+def test_citations_are_checked_and_renumbered() -> None:
+    reply = "Taxis cost $45 [2]. Leave is 25 days [1][7]."
+    answer = ask(ScriptedModel(reply), [LEAVE, TAXIS])
+    assert answer.text == "Taxis cost $45 [1]. Leave is 25 days [2]."
+    assert answer.citations == [Citation(1, TAXIS), Citation(2, LEAVE)]
+    assert answer.invalid_citations == [7]
+
+
+def test_refusal_links_to_no_sources() -> None:
+    answer = ask(ScriptedModel(f"{NOT_FOUND} [1]"), [LEAVE])
+    assert answer.found is False
+    assert answer.citations == []
+
+
+def test_cut_off_note_survives_citation_cleanup() -> None:
+    answer = ask(ScriptedModel("You get 25 days [1]", truncated=True), [LEAVE])
+    assert answer.text.startswith("You get 25 days [1]")
+    assert answer.citations == [Citation(1, LEAVE)]

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.embeddings import EmbeddingError, VoyageEmbedder
+from app.generation.citations import MARKER, Citation, resolve_citations
 from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, complete
 from app.retrieval.search import Hit, search_question
 from app.settings import get_settings
@@ -38,9 +39,12 @@ Cite every passage the sentence relies on, like [1][3].
 
 @dataclass(frozen=True)
 class Answer:
-    text: str
+    text: str  # citations renumbered [1], [2]... in order of appearance
     found: bool
-    passages: list[Hit]
+    citations: list[Citation]  # each checked against the passages the model was given
+    passages: list[Hit]  # everything the model was given, cited or not
+    # Citation numbers that matched no passage, removed from the text.
+    invalid_citations: list[int]
     input_tokens: int
     output_tokens: int
 
@@ -66,22 +70,29 @@ def build_messages(question: str, passages: Sequence[Hit]) -> list[Message]:
 
 
 def is_not_found(text: str) -> bool:
-    return text.strip().rstrip(".").casefold() == NOT_FOUND.rstrip(".").casefold()
+    """True for the refusal sentence, even with a stray citation attached."""
+    bare = MARKER.sub("", text).strip().rstrip(".").strip()
+    return bare.casefold() == NOT_FOUND.rstrip(".").casefold()
 
 
 async def answer_question(model: ChatModel, question: str, passages: Sequence[Hit]) -> Answer:
     """Answers from `passages`. With no passages there is nothing to answer from, so the
     model isn't asked at all."""
     if not passages:
-        return Answer(NOT_FOUND, found=False, passages=[], input_tokens=0, output_tokens=0)
+        return Answer(NOT_FOUND, False, [], [], [], input_tokens=0, output_tokens=0)
     completion = await complete(model, build_messages(question, passages))
-    text = completion.text.strip()
+    cited = resolve_citations(completion.text, passages)
+    text = cited.text
     if completion.truncated:
         text += "\n\n(The answer was cut off because it was too long.)"
+    found = not is_not_found(text)
     return Answer(
         text=text,
-        found=not is_not_found(text),
+        found=found,
+        # A refusal shouldn't link to sources, even if the model cited some anyway.
+        citations=cited.citations if found else [],
         passages=list(passages),
+        invalid_citations=cited.invalid,
         input_tokens=completion.input_tokens,
         output_tokens=completion.output_tokens,
     )
@@ -100,9 +111,14 @@ async def _main(question: str) -> None:
     finally:
         await engine.dispose()
     print(answer.text, end="\n\n")
-    for number, hit in enumerate(answer.passages, 1):
-        print(f"[{number}] {hit.score:.3f}  {source_label(hit)}")
-    print(f"\n{answer.input_tokens} tokens in, {answer.output_tokens} out")
+    for citation in answer.citations:
+        print(f"[{citation.number}] {source_label(citation.passage)}")
+    if answer.invalid_citations:
+        print(f"(removed citations to missing passages: {answer.invalid_citations})")
+    uncited = len(answer.passages) - len(answer.citations)
+    print(
+        f"\n{answer.input_tokens} tokens in, {answer.output_tokens} out; {uncited} passages uncited"
+    )
 
 
 if __name__ == "__main__":
