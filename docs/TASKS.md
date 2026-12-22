@@ -37,7 +37,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [x] **1.8 Vector search. [$]** Return the closest chunks to a question. *Check:* a known question finds the right passage.
 - [x] **1.9 Answer generation.** Local model call through Ollama with grounding prompt, "not in your documents" behaviour and token usage. *Check:* one answerable and one unanswerable question behave correctly.
 - [x] **1.10 Citations.** Number the passages, check the model's [n] citations, and map them to chunk and page. *Check:* cited text appears on the cited page.
-- [ ] **1.11 Streaming endpoint. [$]** Stream text, citations, completion and errors to the browser. *Check:* text arrives progressively; a provider error ends the stream cleanly.
+- [x] **1.11 Streaming endpoint. [$]** Stream text, citations, completion and errors to the browser. *Check:* text arrives progressively; a provider error ends the stream cleanly.
 
 **Interface**
 - [ ] **1.12 Upload page.** Upload a file and watch its status. Block other websites from sending requests to the local API. *Check:* works in the browser.
