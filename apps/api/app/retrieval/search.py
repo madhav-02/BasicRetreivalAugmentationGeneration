@@ -5,13 +5,20 @@ misses a match. At personal scale that is fast. An index that trades a little ac
 speed is only worth adding if measured search time grows past 200 ms.
 """
 
+import asyncio
+import sys
 from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.models import Chunk, Document, DocumentStatus
+from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
+from app.settings import get_settings
+
+# How many passages a search returns. The answer step will narrow these down later.
+DEFAULT_LIMIT = 8
 
 
 @dataclass(frozen=True)
@@ -56,3 +63,38 @@ async def search_chunks(
         )
         for chunk, filename, distance_value in rows
     ]
+
+
+async def search_question(
+    session: AsyncSession, embedder: Embedder, question: str, limit: int = DEFAULT_LIMIT
+) -> list[Hit]:
+    """The passages most likely to answer `question`, best first."""
+    question = question.strip()
+    if not question:
+        raise ValueError("Ask a question to search for.")
+    embedded = await embedder.embed([question], "query")
+    return await search_chunks(session, embedded.vectors[0], embedder.model, limit)
+
+
+async def _main(question: str) -> None:
+    engine = create_async_engine(get_settings().database_url)
+    try:
+        async with VoyageEmbedder.from_settings() as embedder, AsyncSession(engine) as session:
+            hits = await search_question(session, embedder, question)
+    finally:
+        await engine.dispose()
+    if not hits:
+        print("No passages found. Upload a document and wait until it is ready.")
+    for rank, hit in enumerate(hits, 1):
+        where = " > ".join(hit.headings) or "(no heading)"
+        preview = " ".join(hit.text.split())[:160]
+        print(f"{rank}. {hit.score:.3f}  {hit.filename}, page {hit.page_start}, {where}")
+        print(f"   {preview}")
+
+
+if __name__ == "__main__":
+    # Try it: python -m app.retrieval.search "How many days off do I get?"
+    try:
+        asyncio.run(_main(" ".join(sys.argv[1:])))
+    except (EmbeddingError, ValueError) as error:
+        raise SystemExit(str(error)) from None
