@@ -31,7 +31,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [ ] **1.4 Parsing.** Docling behind a small parser interface, returning text, headings and pages. *Check:* review the output of your hardest PDF together.
 - [x] **1.5 Chunking.** Structure-aware splitting at about 500 tokens. *Check:* tests for size, headings, page numbers and tables.
 - [x] **1.6 Embedding client. [$]** Voyage client with batching, timeouts and retries. *Check:* fake-provider tests pass, then one real call returns 1024 numbers.
-- [ ] **1.7 Ingestion job. [$]** Join parse, chunk, embed and store, with status updates. *Check:* a PDF reaches "ready"; running it twice creates no duplicate chunks.
+- [x] **1.7 Ingestion job. [$]** Join parse, chunk, embed and store, with status updates. *Check:* a PDF reaches "ready"; running it twice creates no duplicate chunks.
 
 **Answering**
 - [ ] **1.8 Vector search. [$]** Return the closest chunks to a question. *Check:* a known question finds the right passage.
