@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # is set up on Voyage, for faster ingestion of large documents.
     embedding_batch_tokens: PositiveInt = 6000
 
+    # Writes the answers: a model run on this computer by the Ollama app.
+    ollama_url: str = "http://127.0.0.1:11434"
+    answer_model: str = "qwen3.5:4b"
+
     @property
     def uploads_dir(self) -> Path:
         return self.data_dir / "uploads"
