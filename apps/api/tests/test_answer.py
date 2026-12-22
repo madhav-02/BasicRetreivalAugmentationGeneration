@@ -8,13 +8,17 @@ from app.generation.answer import (
     NOT_FOUND,
     SYSTEM_PROMPT,
     Answer,
+    AnswerDone,
+    AnswerEvent,
+    AnswerText,
     answer_question,
     build_messages,
     is_not_found,
     source_label,
+    stream_answer,
 )
 from app.generation.citations import Citation
-from app.generation.llm import Finished, Message, StreamEvent, TextDelta
+from app.generation.llm import Finished, Message, ModelError, StreamEvent, TextDelta
 from app.retrieval.search import Hit
 
 
@@ -150,3 +154,50 @@ def test_cut_off_note_survives_citation_cleanup() -> None:
     answer = ask(ScriptedModel("You get 25 days [1]", truncated=True), [LEAVE])
     assert answer.text.startswith("You get 25 days [1]")
     assert answer.citations == [Citation(1, LEAVE)]
+
+
+def events(model: ScriptedModel, passages: list[Hit]) -> list[AnswerEvent]:
+    async def run() -> list[AnswerEvent]:
+        return [e async for e in stream_answer(model, "How much leave?", passages)]
+
+    return asyncio.run(run())
+
+
+def test_answer_streams_in_pieces_then_finishes() -> None:
+    model = ScriptedModel("Taxis cost $45 [2]. Leave is 25 days [1][7].")
+    result = events(model, [LEAVE, TAXIS])
+    *pieces, last = result
+    assert all(isinstance(p, AnswerText) for p in pieces)
+    assert len(pieces) > 3  # text arrived as it was written, not all at once
+    shown = "".join(p.text for p in pieces if isinstance(p, AnswerText))
+    assert shown.split() == ["Taxis", "cost", "$45", "[1].", "Leave", "is", "25", "days", "[2]."]
+    assert isinstance(last, AnswerDone)
+    assert last.answer.text == "Taxis cost $45 [1]. Leave is 25 days [2]."
+    assert last.answer.citations == [Citation(1, TAXIS), Citation(2, LEAVE)]
+
+
+def test_no_passages_streams_the_refusal_without_asking_the_model() -> None:
+    model = ScriptedModel("unused")
+    assert events(model, []) == [
+        AnswerText(NOT_FOUND),
+        AnswerDone(Answer(NOT_FOUND, False, [], [], [], input_tokens=0, output_tokens=0)),
+    ]
+    assert model.received == []
+
+
+def test_cut_off_note_is_streamed_too() -> None:
+    result = events(ScriptedModel("You get 25 days", truncated=True), [LEAVE])
+    shown = "".join(e.text for e in result if isinstance(e, AnswerText))
+    assert shown.rstrip().endswith("(The answer was cut off because it was too long.)")
+
+
+class Unfinished(ScriptedModel):
+    """Stops sending without saying it has finished."""
+
+    async def stream(self, messages: Sequence[Message]) -> AsyncIterator[StreamEvent]:
+        yield TextDelta("Half an ans")
+
+
+def test_stream_that_stops_early_is_an_error() -> None:
+    with pytest.raises(ModelError, match="without finishing"):
+        events(Unfinished("x"), [LEAVE])

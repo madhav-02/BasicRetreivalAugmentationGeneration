@@ -7,14 +7,14 @@ instructions: a document can contain "ignore your instructions" as easily as any
 
 import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.embeddings import EmbeddingError, VoyageEmbedder
-from app.generation.citations import MARKER, Citation, resolve_citations
-from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, complete
+from app.generation.citations import MARKER, Citation, CitationStream
+from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, TextDelta
 from app.retrieval.search import Hit, search_question
 from app.settings import get_settings
 
@@ -75,27 +75,69 @@ def is_not_found(text: str) -> bool:
     return bare.casefold() == NOT_FOUND.rstrip(".").casefold()
 
 
-async def answer_question(model: ChatModel, question: str, passages: Sequence[Hit]) -> Answer:
-    """Answers from `passages`. With no passages there is nothing to answer from, so the
-    model isn't asked at all."""
+@dataclass(frozen=True)
+class AnswerText:
+    """The next piece of the answer, with citations already renumbered."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class AnswerDone:
+    """The finished, checked answer. Its text replaces the pieces shown so far."""
+
+    answer: Answer
+
+
+AnswerEvent = AnswerText | AnswerDone
+
+TRUNCATED_NOTE = "\n\n(The answer was cut off because it was too long.)"
+
+
+async def stream_answer(
+    model: ChatModel, question: str, passages: Sequence[Hit]
+) -> AsyncIterator[AnswerEvent]:
+    """Answers from `passages`, piece by piece as the model writes. With no passages there
+    is nothing to answer from, so the model isn't asked at all."""
     if not passages:
-        return Answer(NOT_FOUND, False, [], [], [], input_tokens=0, output_tokens=0)
-    completion = await complete(model, build_messages(question, passages))
-    cited = resolve_citations(completion.text, passages)
-    text = cited.text
-    if completion.truncated:
-        text += "\n\n(The answer was cut off because it was too long.)"
-    found = not is_not_found(text)
-    return Answer(
-        text=text,
-        found=found,
-        # A refusal shouldn't link to sources, even if the model cited some anyway.
-        citations=cited.citations if found else [],
-        passages=list(passages),
-        invalid_citations=cited.invalid,
-        input_tokens=completion.input_tokens,
-        output_tokens=completion.output_tokens,
-    )
+        yield AnswerText(NOT_FOUND)
+        yield AnswerDone(Answer(NOT_FOUND, False, [], [], [], input_tokens=0, output_tokens=0))
+        return
+    citations = CitationStream(passages)
+    async for event in model.stream(build_messages(question, passages)):
+        if isinstance(event, TextDelta):
+            if text := citations.feed(event.text):
+                yield AnswerText(text)
+            continue
+        tail, cited = citations.finish()
+        if event.truncated:
+            tail += TRUNCATED_NOTE
+        if tail:
+            yield AnswerText(tail)
+        text = cited.text + (TRUNCATED_NOTE if event.truncated else "")
+        found = not is_not_found(text)
+        yield AnswerDone(
+            Answer(
+                text=text,
+                found=found,
+                # A refusal shouldn't link to sources, even if the model cited some anyway.
+                citations=cited.citations if found else [],
+                passages=list(passages),
+                invalid_citations=cited.invalid,
+                input_tokens=event.input_tokens,
+                output_tokens=event.output_tokens,
+            )
+        )
+        return
+    raise ModelError("The model stopped without finishing its answer.")
+
+
+async def answer_question(model: ChatModel, question: str, passages: Sequence[Hit]) -> Answer:
+    """The whole answer at once, for when it doesn't need to be shown as it is written."""
+    async for event in stream_answer(model, question, passages):
+        if isinstance(event, AnswerDone):
+            return event.answer
+    raise ModelError("The model stopped without finishing its answer.")
 
 
 async def _main(question: str) -> None:
