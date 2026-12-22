@@ -25,7 +25,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 ## Phase 1: Simplest complete RAG
 
 **Ingestion**
-- [ ] **1.1 [You] Keys and documents.** Put Anthropic and Voyage keys in `.env`; add 5-10 real documents to a git-ignored folder. *Check:* settings load without printing the keys.
+- [ ] **1.1 [You] Keys, model and documents.** Put the Voyage key in `.env`; install Ollama and download `qwen3.5:4b`; add 5-10 real documents to a git-ignored folder. *Check:* settings load without printing the key, and the model answers a test prompt.
 - [x] **1.2 Document tables.** `documents` and `chunks` with migration. *Check:* deleting a document deletes its chunks.
 - [x] **1.3 Upload.** Save a PDF, hash it, reject duplicates, wrong types and oversized files. *Check:* tests cover each case.
 - [ ] **1.4 Parsing.** Docling behind a small parser interface, returning text, headings and pages. *Check:* review the output of your hardest PDF together.
@@ -35,8 +35,8 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 **Answering**
 - [x] **1.8 Vector search. [$]** Return the closest chunks to a question. *Check:* a known question finds the right passage.
-- [ ] **1.9 Answer generation. [$]** Claude call with grounding prompt, "not in your documents" behaviour and token usage. *Check:* one answerable and one unanswerable question behave correctly.
-- [ ] **1.10 Citations. [$]** Map Claude's citations to chunk and page. *Check:* cited text appears on the cited page.
+- [ ] **1.9 Answer generation.** Local model call through Ollama with grounding prompt, "not in your documents" behaviour and token usage. *Check:* one answerable and one unanswerable question behave correctly.
+- [ ] **1.10 Citations.** Number the passages, check the model's [n] citations, and map them to chunk and page. *Check:* cited text appears on the cited page.
 - [ ] **1.11 Streaming endpoint. [$]** Stream text, citations, completion and errors to the browser. *Check:* text arrives progressively; a provider error ends the stream cleanly.
 
 **Interface**
@@ -50,7 +50,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [ ] **2.3 Retrieval score. [$]** recall@8 and MRR. *Check:* the maths matches a hand-worked example.
 - [ ] **2.4 Answer score. [$]** LLM judge for correctness, source support and refusals. *Check:* compare with your own scores on 10 answers.
 - [ ] **2.5 Scorecard.** One command that saves results and compares runs, with cost and speed. *Check:* two runs produce a comparison.
-- [ ] **2.6 Baseline and model choice. [$]** Run Haiku 5.5 and Opus 5.5. *Check:* results recorded and you pick the model.
+- [ ] **2.6 Baseline and model choice.** Run two or three local models. *Check:* results recorded and you pick the model.
 
 ## Phase 3: Better retrieval
 

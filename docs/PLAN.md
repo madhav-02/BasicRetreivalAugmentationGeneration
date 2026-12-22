@@ -4,7 +4,7 @@
 
 A personal app where you upload documents (PDF, Word, Markdown, text), ask questions, and get streamed answers with citations that open the source page. If the documents don't contain the answer, it says so.
 
-**Your choices:** single user, Python + Next.js, low-cost hosted APIs.
+**Your choices:** single user, Python + Next.js, low-cost hosted APIs for search, and a free local model for answers.
 
 **What "production grade" means here:** answers are measured, failures are recoverable, costs are capped, data is backed up, and every answer can be traced. It does not mean signup, multi-tenancy, Kubernetes or a separate vector database; one user needs none of those.
 
@@ -23,7 +23,7 @@ upload -> save file -> queue job -> parse -> chunk -> embed -> store in Postgres
 ```
 question -> rewrite as standalone question
          -> vector search + keyword search -> merge -> rerank -> top 8 chunks
-         -> Claude answers from those chunks -> stream text + citations
+         -> local model answers from those chunks -> stream text + citations
 ```
 
 | Term | Meaning |
@@ -47,32 +47,27 @@ Most bad RAG answers are retrieval failures: the right passage never reached the
 | Parsing | Docling | Keeps headings, tables and page numbers; runs locally; OCR for scans |
 | Embeddings | Voyage `voyage-4`, 1024 dimensions | $0.06 per million tokens, first 200 million free |
 | Reranker | Voyage `rerank-3` | $0.05 per million tokens, first 200 million free |
-| Answers | Claude Haiku 5.5 (`claude-haiku-5-5`) to start | Matches the low-cost choice; model is a config value |
+| Answers | Local model through Ollama, `qwen3.5:4b` to start | Free and private, runs on your Mac; model is a config value |
 | Local run | Docker Compose | One command starts everything |
 
 No LangChain or LlamaIndex. The core pipeline is small, and writing it directly means you can understand and debug every step.
 
-**Answer model:** Phase 2 runs the same eval on Haiku 5.5 and Opus 5.5. We switch only if the quality gain is worth the cost.
+**Answer model:** Phase 2 runs the same eval on a few local models (such as `qwen3.5:4b` and `granite4.2:3b`). A hosted model such as Claude stays an option if local answers aren't good enough; switching is one setting.
 
 ### Estimated cost
 
-Assumes 7,000 input tokens and 1,000 output tokens per question, plus reranking 20,000 tokens, ignoring free allowances.
-
-| Answer model | Per question | Per 1,000 questions |
-|---|---|---|
-| Haiku 5.5 | about $0.002 | about $2 |
-| Opus 5.5 | about $0.05 | about $50 |
+Answers cost nothing: the model runs on your Mac. Search costs one small embedding per question, plus reranking about 20,000 tokens from Phase 3, all well inside Voyage's free allowance.
 
 Embedding 1,000 documents of 30 pages is roughly 18 million tokens, well inside Voyage's free allowance.
 
-**Privacy:** original files stay on your machine. Extracted text goes to Voyage for embedding and reranking, and retrieved passages go to Anthropic. Review both providers' data retention settings before uploading anything sensitive.
+**Privacy:** original files stay on your machine, and answers are written on it. Extracted text and questions go to Voyage for embedding and reranking. Review Voyage's data retention settings before uploading anything sensitive.
 
 ## Key design decisions
 
 1. **Chunk by structure.** Split on headings and paragraphs, about 250 tokens each (500 mixed too many topics in one passage), and keep tables whole where possible. Store the page number and heading path with every chunk, and include the document title and headings in the embedded text.
 2. **Exact vector search first.** At personal scale, scanning all vectors should be fast and never misses a match. Add an HNSW index only if measured search time exceeds 200 ms.
 3. **Merge searches by rank.** Vector and keyword scores aren't comparable, so use reciprocal rank fusion. Take 40 candidates, rerank, keep 8.
-4. **Use Claude's built-in citations.** Send chunks as citable blocks and map each citation back to its chunk and page. Don't ask the model to write its own citation numbers.
+4. **Check every citation.** Number the passages sent to the model and ask it to cite them like [2]. Keep only citations that point to a passage it was given, and map each to its chunk and page. Local models have no built-in citations, so this check is what makes them trustworthy.
 5. **Make ingestion safe to repeat.** Hash each file to detect duplicates. Replace a document's chunks in one transaction, so a crash never leaves it half indexed.
 6. **Record the embedding model on every chunk.** Changing to an incompatible model requires re-embedding everything.
 7. **Treat documents as untrusted.** A PDF can contain text such as "ignore your instructions". The answering model gets no tools, and its output is rendered as sanitised Markdown.
@@ -159,11 +154,11 @@ Until now everything listens only on `127.0.0.1`, so no login is needed. To reac
 |---|---|
 | Poor text from scans or complex tables | Test your hardest documents in Phase 1; swap the parser behind one interface if needed |
 | Docling uses too much memory on a 16 GB Mac | Process one document at a time and cap worker memory |
-| Haiku isn't accurate enough | Phase 2 shows this early; changing model is one setting |
+| The local model isn't accurate enough | Phase 2 shows this early; changing model, or moving to a hosted one, is one setting |
 | Tuning to the eval set | Keep 10 questions aside and check them only at the end of a phase |
 
 ## What you need to provide
 
-1. An Anthropic API account and a Voyage API account. Put the keys in `.env` yourself; never paste them in chat. Not needed until Phase 1.
+1. A Voyage API account, with its key in `.env` (never pasted in chat), and Ollama installed with an answer model downloaded.
 2. Five to ten real documents, including at least one difficult one.
 3. Help writing the eval questions, because you know what a correct answer looks like.
