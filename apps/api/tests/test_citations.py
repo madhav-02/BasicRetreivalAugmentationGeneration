@@ -1,6 +1,6 @@
 import pytest
 
-from app.generation.citations import Citation, CitedAnswer, resolve_citations
+from app.generation.citations import Citation, CitationStream, CitedAnswer, resolve_citations
 from tests.test_answer import hit
 
 PASSAGES = [hit(f"Passage {n}.", page=n) for n in range(1, 9)]
@@ -73,3 +73,40 @@ def test_answer_without_citations_is_unchanged() -> None:
 def test_line_breaks_are_kept() -> None:
     answer = resolve("First point [1].\n\nSecond point [2].")
     assert answer.text == "First point [1].\n\nSecond point [2]."
+
+
+def stream(pieces: list[str]) -> tuple[list[str], CitedAnswer]:
+    """Feeds pieces in order. Returns what was shown after each, and the final answer."""
+    citations = CitationStream(PASSAGES)
+    shown = [citations.feed(piece) for piece in pieces]
+    tail, final = citations.finish()
+    return [*shown, tail], final
+
+
+ANSWER = "Leave is 25 days [6]. Taxis cost $45 [2][9]. Leave carries over [6, 2]."
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 5, 8, 100])
+def test_streamed_text_matches_the_final_answer_however_it_is_split(size: int) -> None:
+    pieces = [ANSWER[i : i + size] for i in range(0, len(ANSWER), size)]
+    shown, final = stream(pieces)
+    assert "".join(shown) == "Leave is 25 days [1]. Taxis cost $45 [2]. Leave carries over [1][2]."
+    assert final == resolve(ANSWER)
+
+
+def test_unfinished_marker_is_held_back_until_it_closes() -> None:
+    shown, _ = stream(["Leave is 25 days [", "6", "]."])
+    assert shown == ["Leave is 25 days ", "", "[1].", ""]
+
+
+def test_a_lone_bracket_is_not_held_forever() -> None:
+    long_tail = "x" * CitationStream.HOLD_CHARS
+    shown, _ = stream(["See [note", f" {long_tail}"])
+    assert shown[0] == "See "
+    assert shown[1] == f"[note {long_tail}"
+
+
+def test_unfinished_marker_at_the_end_is_released() -> None:
+    shown, final = stream(["Cut off mid [2"])
+    assert "".join(shown) == "Cut off mid [2"
+    assert final.text == "Cut off mid [2"

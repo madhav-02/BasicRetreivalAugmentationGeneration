@@ -73,3 +73,52 @@ def resolve_citations(text: str, passages: Sequence[Hit]) -> CitedAnswer:
         for cited, number in sorted(new_numbers.items(), key=lambda item: item[1])
     ]
     return CitedAnswer(rewritten, citations, invalid)
+
+
+class CitationStream:
+    """Renumbers citations while an answer is still being written.
+
+    Text is passed on as soon as it can't be part of an unfinished marker such as "[1",
+    so the reader sees [1], [2] as they appear rather than the model's own numbers.
+    `finish` returns the checked answer, whose text is the version to keep: it also
+    tidies spacing that can only be fixed once the whole answer is known.
+    """
+
+    # An unclosed "[" further back than this is ordinary text, not a marker being written.
+    HOLD_CHARS = 16
+
+    def __init__(self, passages: Sequence[Hit]) -> None:
+        self._passages = passages
+        self._raw: list[str] = []
+        self._pending = ""
+        self._numbers: dict[int, int] = {}
+
+    def feed(self, delta: str) -> str:
+        """Adds the next piece of the answer and returns the text that is ready to show."""
+        self._raw.append(delta)
+        self._pending += delta
+        cut = len(self._pending)
+        opening = self._pending.rfind("[")
+        unclosed = opening != -1 and "]" not in self._pending[opening:]
+        if unclosed and len(self._pending) - opening <= self.HOLD_CHARS:
+            cut = opening
+        ready, self._pending = self._pending[:cut], self._pending[cut:]
+        return self._rewrite(ready)
+
+    def finish(self) -> tuple[str, CitedAnswer]:
+        """The last text to show, and the checked answer as a whole."""
+        tail, self._pending = self._rewrite(self._pending), ""
+        return tail, resolve_citations("".join(self._raw), self._passages)
+
+    def _rewrite(self, text: str) -> str:
+        def renumber(marker: re.Match[str]) -> str:
+            shown = sorted(
+                {
+                    self._numbers.setdefault(cited, len(self._numbers) + 1)
+                    for cited in _numbers(marker.group(1))
+                    if 1 <= cited <= len(self._passages)
+                }
+            )
+            return "".join(f"[{n}]" for n in shown)
+
+        return MARKER.sub(renumber, text)
