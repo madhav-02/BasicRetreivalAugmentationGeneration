@@ -15,7 +15,9 @@ from app.ingestion.parsing import Block
 # Sizes are in estimated tokens, the units models read text in: about 4 characters each
 # in English, but about 1 per character in Chinese, Japanese and Korean. An estimate is
 # close enough, since no model limit is anywhere near these sizes.
-TARGET_TOKENS = 500
+# Small enough that a passage is about one topic. At 500, manuals made of many short
+# sections gave passages mixing several topics, whose embeddings matched none of them well.
+TARGET_TOKENS = 250
 # A table up to this size stays whole rather than being cut into row groups.
 MAX_TABLE_TOKENS = 1000
 CHARS_PER_TOKEN = 4

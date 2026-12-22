@@ -69,7 +69,7 @@ Embedding 1,000 documents of 30 pages is roughly 18 million tokens, well inside 
 
 ## Key design decisions
 
-1. **Chunk by structure.** Split on headings and paragraphs, about 500 tokens each, and keep tables whole where possible. Store the page number and heading path with every chunk, and include the document title and headings in the embedded text.
+1. **Chunk by structure.** Split on headings and paragraphs, about 250 tokens each (500 mixed too many topics in one passage), and keep tables whole where possible. Store the page number and heading path with every chunk, and include the document title and headings in the embedded text.
 2. **Exact vector search first.** At personal scale, scanning all vectors should be fast and never misses a match. Add an HNSW index only if measured search time exceeds 200 ms.
 3. **Merge searches by rank.** Vector and keyword scores aren't comparable, so use reciprocal rank fusion. Take 40 candidates, rerank, keep 8.
 4. **Use Claude's built-in citations.** Send chunks as citable blocks and map each citation back to its chunk and page. Don't ask the model to write its own citation numbers.

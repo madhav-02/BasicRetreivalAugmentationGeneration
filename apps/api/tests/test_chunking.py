@@ -52,7 +52,7 @@ def test_distant_sections_are_not_joined() -> None:
 
 def test_sections_are_joined_only_while_they_fit() -> None:
     # Each fits on its own (about 300 tokens), but not both together.
-    first, second = text(sentences(40), ANNUAL), text(sentences(40), SICK)
+    first, second = text(sentences(20), ANNUAL), text(sentences(20), SICK)
     assert estimate_tokens(first.text) < TARGET_TOKENS < 2 * estimate_tokens(first.text)
     chunks = chunk_blocks([first, second])
     assert [c.headings for c in chunks] == [ANNUAL, SICK]
