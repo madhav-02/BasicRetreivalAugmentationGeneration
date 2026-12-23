@@ -25,10 +25,10 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 ## Phase 1: Simplest complete RAG
 
 **Ingestion**
-- [ ] **1.1 [You] Keys, model and documents.** Put the Voyage key in `.env`; install Ollama and download `qwen3.5:4b`; add 5-10 real documents to a git-ignored folder. *Check:* settings load without printing the key, and the model answers a test prompt.
+- [x] **1.1 [You] Keys, model and documents.** Put the Voyage key in `.env`; install Ollama and download `qwen3.5:4b`; add 5-10 real documents to a git-ignored folder. *Check:* settings load without printing the key, and the model answers a test prompt.
 - [x] **1.2 Document tables.** `documents` and `chunks` with migration. *Check:* deleting a document deletes its chunks.
 - [x] **1.3 Upload.** Save a PDF, hash it, reject duplicates, wrong types and oversized files. *Check:* tests cover each case.
-- [ ] **1.4 Parsing.** Docling behind a small parser interface, returning text, headings and pages. *Check:* review the output of your hardest PDF together.
+- [x] **1.4 Parsing.** Docling behind a small parser interface, returning text, headings and pages. *Check:* review the output of your hardest PDF together.
 - [x] **1.5 Chunking.** Structure-aware splitting at about 250 tokens. *Check:* tests for size, headings, page numbers and tables.
 - [x] **1.6 Embedding client. [$]** Voyage client with batching, timeouts and retries. *Check:* fake-provider tests pass, then one real call returns 1024 numbers.
 - [x] **1.7 Ingestion job. [$]** Join parse, chunk, embed and store, with status updates. *Check:* a PDF reaches "ready"; running it twice creates no duplicate chunks.
@@ -48,7 +48,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 - [x] **2.1 Question format.** File format and validator for question, expected answer and source passage. *Check:* invalid entries are rejected.
 - [x] **2.2 [You + me] Questions. [$]** I draft 40-50 from your documents and you correct them; 10 are set aside as a final test. *Check:* you approve every expected answer.
 - [x] **2.3 Retrieval score. [$]** recall@8 and MRR. *Check:* the maths matches a hand-worked example.
-- [ ] **2.4 Answer score. [$]** LLM judge for correctness, source support and refusals. *Check:* compare with your own scores on 10 answers.
+- [x] **2.4 Answer score. [$]** LLM judge for correctness, source support and refusals. *Check:* compare with your own scores on 10 answers.
 - [ ] **2.5 Scorecard.** One command that saves results and compares runs, with cost and speed. *Check:* two runs produce a comparison.
 - [ ] **2.6 Baseline and model choice.** Run two or three local models. *Check:* results recorded and you pick the model.
 
