@@ -41,7 +41,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 **Interface**
 - [x] **1.12 Upload page.** Upload a file and watch its status. Block other websites from sending requests to the local API. *Check:* works in the browser.
-- [ ] **1.13 Ask page. [$]** Question box, streamed answer, citation list. *Check:* full flow works in the browser with a real PDF.
+- [x] **1.13 Ask page. [$]** Question box, streamed answer, citation list. *Check:* full flow works in the browser with a real PDF.
 
 ## Phase 2: Evals
 

@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Ask } from "@/components/ask";
 import { Documents } from "@/components/documents";
 import { checkConnection, type Connection } from "@/lib/health";
 
@@ -33,8 +34,9 @@ export default function Home() {
         Ask your documents
       </h1>
       <p className="text-neutral-600 dark:text-neutral-400">
-        Upload a PDF and it becomes searchable once it is ready.
+        Answers come only from the PDFs below, with the pages they came from.
       </p>
+      <Ask />
       <Documents />
       <Suspense
         fallback={<Status label="Checking connection…" dot="bg-neutral-400" />}
