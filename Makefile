@@ -1,4 +1,4 @@
-.PHONY: up down db check check-api check-web check-worker
+.PHONY: up down db scorecard check check-api check-web check-worker
 
 # Build and start everything, and wait until it is healthy
 up:
@@ -12,6 +12,11 @@ down:
 # Only the database, which the API tests need
 db:
 	docker compose up --detach --wait db
+
+# Score search and answers on your test questions, keeping a Mac awake until it is done.
+# If it is interrupted, run it again to continue.
+scorecard:
+	cd apps/api && $$(command -v caffeinate >/dev/null && echo caffeinate -i) uv run python -m app.evals.scorecard
 
 check: check-api check-web
 

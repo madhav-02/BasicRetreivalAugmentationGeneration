@@ -134,7 +134,7 @@ def main() -> None:
         judge: Marks = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         yours = read_marks(path)
     except FileNotFoundError:
-        raise SystemExit("Nothing to compare yet. Run: python -m app.evals.answers") from None
+        raise SystemExit("Nothing to compare yet. Run: python -m app.evals.scorecard") from None
     except QuestionsError as error:
         raise SystemExit(str(error)) from None
     missing = [i for i in judge if yours.get(i, {}).keys() != {"correct", "supported"}]
