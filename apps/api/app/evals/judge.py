@@ -8,7 +8,6 @@ is unanswerable. A model's marks are opinions. They are only worth using once th
 been compared with a person's marks on the same answers.
 """
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -23,6 +22,10 @@ from app.settings import get_settings
 
 # Saved with results later: marks from different prompts can't be compared.
 JUDGE_VERSION = "1"
+
+# A reason and a verdict take about 100 tokens.
+MAX_REPLY_TOKENS = 500
+TRY_AGAIN = "That reply was cut short or unreadable. Give the reason in one short sentence."
 
 CORRECT_PROMPT = """\
 You mark answers to a test. You get the question, the expected answer and the answer given.
@@ -69,6 +72,7 @@ def judge_model() -> OllamaModel:
         settings.ollama_url,
         settings.judge_model,
         temperature=0,  # the same answer should get the same mark
+        max_reply_tokens=MAX_REPLY_TOKENS,
         reply_schema=_Reply.model_json_schema(),
     )
 
@@ -108,9 +112,20 @@ def _tagged(**parts: str) -> str:
 
 
 async def _ask(model: ChatModel, prompt: str, content: str) -> Verdict:
-    completion = await complete(model, [Message("system", prompt), Message("user", content)])
-    try:
-        reply = _Reply.model_validate(json.loads(completion.text))
-    except (ValueError, ValidationError):
-        raise ModelError(f"The judge's reply can't be read: {completion.text[:200]!r}") from None
+    messages = [Message("system", prompt), Message("user", content)]
+    completion = await complete(model, messages)
+    reply = _read(completion.text)
+    if reply is None:
+        # At temperature 0 the same request would fail the same way, so change it a little.
+        completion = await complete(model, [*messages, Message("user", TRY_AGAIN)])
+        reply = _read(completion.text)
+    if reply is None:
+        raise ModelError(f"The judge's reply can't be read: {completion.text[:200]!r}")
     return Verdict(reply.verdict == "pass", reply.reason)
+
+
+def _read(text: str) -> _Reply | None:
+    try:
+        return _Reply.model_validate_json(text)
+    except ValidationError:
+        return None

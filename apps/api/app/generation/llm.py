@@ -24,6 +24,9 @@ TIMEOUT = httpx2.Timeout(180, connect=5)
 CONTEXT_TOKENS = 16_384
 # Low, so answers stick to the passages instead of improvising.
 TEMPERATURE = 0.2
+# A small model sometimes gets stuck and writes without end. Real answers are a few hundred
+# tokens at most, so this only ever stops a runaway one.
+MAX_REPLY_TOKENS = 1500
 # Keeps the model loaded between questions, so each one doesn't wait for it to load.
 KEEP_ALIVE = "15m"
 
@@ -92,12 +95,14 @@ class OllamaModel:
         model: str,
         *,
         temperature: float = TEMPERATURE,
+        max_reply_tokens: int = MAX_REPLY_TOKENS,
         reply_schema: dict[str, object] | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         """`reply_schema` is a JSON schema that every reply is forced to follow."""
         self.model = model
         self._temperature = temperature
+        self._max_reply_tokens = max_reply_tokens
         self._reply_schema = reply_schema
         self._base_url = base_url.rstrip("/")
         self._client = httpx2.AsyncClient(timeout=TIMEOUT, transport=transport)
@@ -126,7 +131,11 @@ class OllamaModel:
             # Thinking out loud first makes small models much slower, for little gain here.
             "think": False,
             "keep_alive": KEEP_ALIVE,
-            "options": {"temperature": self._temperature, "num_ctx": CONTEXT_TOKENS},
+            "options": {
+                "temperature": self._temperature,
+                "num_ctx": CONTEXT_TOKENS,
+                "num_predict": self._max_reply_tokens,
+            },
         }
         if self._reply_schema is not None:
             body["format"] = self._reply_schema

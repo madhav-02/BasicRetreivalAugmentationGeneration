@@ -31,12 +31,13 @@ class FakeJudge:
             CORRECT_PROMPT: json.dumps({"reason": "compared", "verdict": correct}),
             SUPPORTED_PROMPT: json.dumps({"reason": "checked", "verdict": supported}),
         }
+        self.second_reply = ""  # when asked again
         self.asked: dict[str, str] = {}
 
     async def stream(self, messages: Sequence[Message]) -> AsyncIterator[StreamEvent]:
-        system, user = messages
+        system, user, *again = messages
         self.asked[system.content] = user.content
-        yield TextDelta(self.replies[system.content])
+        yield TextDelta(self.second_reply if again else self.replies[system.content])
         yield Finished(1, 1, truncated=False)
 
 
@@ -105,3 +106,12 @@ def test_an_unreadable_verdict_is_an_error_not_a_mark(reply: str) -> None:
     model.replies[CORRECT_PROMPT] = reply
     with pytest.raises(ModelError, match="can't be read"):
         judge(model, TAXI, answer("It is $30 [1].", "Taxi limit is $30"))
+
+
+def test_a_reply_that_ran_on_too_long_is_asked_for_again() -> None:
+    model = FakeJudge()
+    model.replies[CORRECT_PROMPT] = '{"reason": "It says $30, and $30, and $30, and'
+    model.second_reply = '{"reason": "Wrong amount", "verdict": "fail"}'
+    marks = judge(model, TAXI, answer("It is $30 [1].", "Taxi limit is $30"))
+    assert not marks.correct.passed
+    assert marks.correct.reason == "Wrong amount"

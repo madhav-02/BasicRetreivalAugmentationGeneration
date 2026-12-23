@@ -7,6 +7,7 @@ import pytest
 
 from app.generation.llm import (
     CONTEXT_TOKENS,
+    MAX_REPLY_TOKENS,
     Completion,
     Finished,
     Message,
@@ -69,6 +70,7 @@ def test_sends_the_documented_request() -> None:
     assert body["stream"] is True
     assert body["think"] is False
     assert body["options"]["num_ctx"] == CONTEXT_TOKENS
+    assert body["options"]["num_predict"] == MAX_REPLY_TOKENS
 
 
 def test_replies_can_be_forced_into_a_shape() -> None:
