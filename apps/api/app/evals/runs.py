@@ -141,6 +141,25 @@ def find_unfinished(folder: Path, setup: Setup) -> Run | None:
     return run
 
 
+def find_finished(folder: Path) -> list[Run]:
+    """Oldest first, leaving out any saved in a form this version can't read."""
+    runs = []
+    for path in sorted(folder.glob("*.jsonl")):
+        try:
+            run = Run.load(path)
+        except ValueError:
+            continue
+        if run.finished:
+            runs.append(run)
+    return runs
+
+
+def find_previous(run: Run) -> Run | None:
+    """The last finished run before this one."""
+    earlier = [r for r in find_finished(run.path.parent) if r.path.name < run.path.name]
+    return earlier[-1] if earlier else None
+
+
 def fingerprint(parts: Sequence[str]) -> str:
     # The length goes in too, so ["ab", "c"] and ["a", "bc"] differ.
     joined = "".join(f"{len(part)}:{part}" for part in parts)

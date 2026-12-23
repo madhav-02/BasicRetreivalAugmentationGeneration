@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.models import Chunk
 from app.evals.questions import Kind, Question
+from app.evals.report import report
 from app.evals.runs import Run, Setup, find_unfinished
-from app.evals.scorecard import describe_setup, report, score_questions
+from app.evals.scorecard import describe_setup, score_questions
 from app.generation.answer import NOT_FOUND
 from app.generation.llm import Message, ModelError, StreamEvent
 from app.settings import get_settings

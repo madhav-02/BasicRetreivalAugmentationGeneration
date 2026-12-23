@@ -2,8 +2,9 @@
 
     make scorecard        (or, from apps/api: python -m app.evals.scorecard)
 
-It prints the scores and saves the run in data/evals/runs. If it is interrupted, run it
-again and it continues, as long as nothing that affects the scores has changed.
+It prints the scores, saves the run in data/evals/runs and compares it with the one before.
+If it is interrupted, run it again and it continues, as long as nothing that affects the
+scores has changed.
 
 It also writes a file of answers for you to mark yourself, unless you have marks in it.
 Once marked, `python -m app.evals.marking` shows how often the judge agreed with you.
@@ -12,7 +13,6 @@ Once marked, `python -m app.evals.marking` shows how often the judge agreed with
 import asyncio
 import time
 from collections.abc import Callable, Sequence
-from statistics import median
 
 from sqlalchemy import func, literal, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
@@ -22,13 +22,15 @@ from app.db.models import Chunk, Document, DocumentStatus
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.evals.judge import JUDGE_VERSION, judge_answer, judge_model
 from app.evals.marking import MARKING_FILE, write_marking_file
-from app.evals.questions import Kind, Question, QuestionsError, load_questions
-from app.evals.retrieval import QuestionScore, RetrievalScore, find_ranks
+from app.evals.questions import Question, QuestionsError, load_questions
+from app.evals.report import compare, report
+from app.evals.retrieval import find_ranks
 from app.evals.runs import (
     Result,
     Run,
     Setup,
     code_fingerprint,
+    find_previous,
     find_unfinished,
     fingerprint,
     questions_fingerprint,
@@ -37,10 +39,6 @@ from app.generation.answer import PROMPT_VERSION, Answer, AnswerDone, stream_ans
 from app.generation.llm import ChatModel, ModelError, OllamaModel
 from app.retrieval.search import DEFAULT_LIMIT, Hit, search_chunks
 from app.settings import get_settings
-
-# Dollars per million tokens, from docs.voyageai.com/docs/pricing in December 2026. The
-# first 200 million are free. Local models cost nothing.
-EMBEDDING_PRICES = {"voyage-4-large": 0.12, "voyage-4": 0.06, "voyage-4-lite": 0.02}
 
 
 async def describe_setup(
@@ -130,66 +128,6 @@ async def _timed_answer(
     raise ModelError("The model stopped without finishing its answer.")
 
 
-def share(marks: Sequence[bool]) -> str:
-    if not marks:
-        return "none to score"
-    return f"{sum(marks) / len(marks):.1%} ({sum(marks)} of {len(marks)})"
-
-
-def cost(run: Run) -> str:
-    tokens = f"{run.embedding_tokens:,} embedding tokens"
-    price = EMBEDDING_PRICES.get(run.setup.embedding_model)
-    if price is None:
-        return f"{tokens}, price unknown"
-    return f"${run.embedding_tokens * price / 1_000_000:.5f} ({tokens})"
-
-
-def report(run: Run) -> str:
-    results = run.results
-    answerable = [r for r in results if r.question.kind is not Kind.UNANSWERABLE]
-    unanswerable = [r for r in results if r.question.kind is Kind.UNANSWERABLE]
-    supported = [r.judgement.supported.passed for r in results if r.judgement.supported]
-    lines = []
-    if answerable:
-        search = RetrievalScore(tuple(QuestionScore(r.question, r.ranks) for r in answerable))
-        lines += [
-            f"recall@{run.setup.passages:<11} {search.recall:.1%}",
-            f"MRR                {search.mrr:.3f}",
-        ]
-    lines += [
-        f"correct answers    {share([r.judgement.correct.passed for r in answerable])}",
-        f"backed by sources  {share(supported)}",
-        f"correct refusals   {share([r.judgement.correct.passed for r in unanswerable])}",
-        f"wrongly refused    {share([not r.answer.found for r in answerable])}",
-    ]
-    if results:
-        # The middle value: the first answer also waits for the model to load.
-        lines += [
-            f"search             {median(r.search_seconds for r in results) * 1000:.0f} ms",
-            f"first words after  {median(r.first_text_seconds for r in results):.1f} s",
-            f"whole answer after {median(r.answer_seconds for r in results):.1f} s",
-        ]
-    lines.append(f"cost               {cost(run)}")
-
-    for result in results:
-        judgement = result.judgement
-        failed = [
-            f"{name}: {verdict.reason}"
-            for name, verdict in (
-                ("wrong", judgement.correct),
-                ("unsupported", judgement.supported),
-            )
-            if verdict and not verdict.passed
-        ]
-        if None in result.ranks:
-            missing = sum(rank is None for rank in result.ranks)
-            failed.append(f"not found by search: {missing} of {len(result.ranks)} passages")
-        if failed:
-            lines.append(f"\n- {result.question.id}: {result.question.question}")
-            lines += [f"    {line}" for line in failed]
-    return "\n".join(lines)
-
-
 async def _main() -> None:
     settings = get_settings()
     evals_dir = settings.data_dir / "evals"
@@ -223,6 +161,8 @@ async def _main() -> None:
     finally:
         await engine.dispose()
     print("\n" + report(run))
+    if previous := find_previous(run):
+        print("\n" + compare(previous, run))
     print(f"\nSaved in {run.path.resolve()}")
     path = evals_dir / MARKING_FILE
     if write_marking_file(path, [(r.question, r.answer, r.judgement) for r in run.results]):
