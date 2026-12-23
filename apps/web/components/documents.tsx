@@ -9,6 +9,7 @@ import {
   listDocuments,
   uploadDocument,
 } from "@/lib/documents";
+import { messageOf } from "@/lib/errors";
 
 const REFRESH_MS = 2000;
 
@@ -18,10 +19,6 @@ const STATUS: Record<DocumentStatus, { label: string; dot: string }> = {
   ready: { label: "Ready", dot: "bg-green-600" },
   failed: { label: "Failed", dot: "bg-red-600" },
 };
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong";
-}
 
 /** The documents, refreshed while any is being indexed or the last load failed. */
 function useDocuments() {

@@ -1,5 +1,7 @@
 /** Reading and uploading documents from the browser, through this app's own server. */
 
+import { failure } from "./errors";
+
 export type DocumentStatus = "queued" | "processing" | "ready" | "failed";
 
 export type Document = {
@@ -10,16 +12,6 @@ export type Document = {
   error: string | null;
   page_count: number | null;
 };
-
-/** A message written for the user, whether or not the API sent one. */
-async function failure(response: Response, fallback: string): Promise<Error> {
-  const body: unknown = await response.json().catch(() => null);
-  const detail =
-    typeof body === "object" && body !== null && "detail" in body
-      ? body.detail
-      : null;
-  return new Error(typeof detail === "string" ? detail : fallback);
-}
 
 async function request(init: RequestInit, fallback: string): Promise<Response> {
   let response: Response;
