@@ -19,6 +19,7 @@ dependencies = [
 # Document reading, with its machine learning libraries. Only the worker needs it.
 parsing = [
     "docling>=2.159.1",
+    "pypdfium2>=5.15.2",
     "torch",
     "torchvision",
 ]
@@ -61,6 +62,10 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = "docling_core.*"
 implicit_reexport = true
+
+[[tool.mypy.overrides]]
+module = "pypdfium2"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

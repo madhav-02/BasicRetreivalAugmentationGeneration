@@ -88,9 +88,9 @@ apps/api/app/
   ingestion/    parse, chunk, embed, worker tasks
   retrieval/    search, fusion, rerank
   generation/   prompts, answer, citations
+  evals/        question format, scoring (questions and results stay in data/)
   db/           models, migrations
 apps/web/       Next.js app
-evals/          questions, runner, saved results
 docs/           plan and decisions
 docker-compose.yml
 ```

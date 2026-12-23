@@ -45,7 +45,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 ## Phase 2: Evals
 
-- [ ] **2.1 Question format.** File format and validator for question, expected answer and source passage. *Check:* invalid entries are rejected.
+- [x] **2.1 Question format.** File format and validator for question, expected answer and source passage. *Check:* invalid entries are rejected.
 - [ ] **2.2 [You + me] Questions. [$]** I draft 40-50 from your documents and you correct them; 10 are set aside as a final test. *Check:* you approve every expected answer.
 - [ ] **2.3 Retrieval score. [$]** recall@8 and MRR. *Check:* the maths matches a hand-worked example.
 - [ ] **2.4 Answer score. [$]** LLM judge for correctness, source support and refusals. *Check:* compare with your own scores on 10 answers.
