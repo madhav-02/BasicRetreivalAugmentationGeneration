@@ -71,6 +71,23 @@ def test_sends_the_documented_request() -> None:
     assert body["options"]["num_ctx"] == CONTEXT_TOKENS
 
 
+def test_replies_can_be_forced_into_a_shape() -> None:
+    fake = FakeOllama(ndjson(done()))
+    schema: dict[str, object] = {"type": "object"}
+
+    async def run() -> None:
+        transport = httpx2.MockTransport(fake.handle)
+        async with OllamaModel(
+            "http://ollama", "m", temperature=0, reply_schema=schema, transport=transport
+        ) as model:
+            await complete(model, QUESTION)
+
+    asyncio.run(run())
+    body = json.loads(fake.requests[0].content)
+    assert body["format"] == schema
+    assert body["options"]["temperature"] == 0
+
+
 def test_text_arrives_in_pieces_then_token_counts() -> None:
     events = collect(FakeOllama(ndjson(part("Hel"), part(""), part("lo!"), done())))
     assert events == [

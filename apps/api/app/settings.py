@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # Writes the answers: a model run on this computer by the Ollama app.
     ollama_url: str = "http://127.0.0.1:11434"
     answer_model: str = "qwen3.5:4b"
+    # Marks answers when the app is scored (see app/evals/judge.py).
+    judge_model: str = "qwen3.5:4b"
 
     @property
     def uploads_dir(self) -> Path:

@@ -87,9 +87,18 @@ class OllamaModel:
     """A model served by the Ollama app. Use it with `async with`."""
 
     def __init__(
-        self, base_url: str, model: str, *, transport: httpx2.AsyncBaseTransport | None = None
+        self,
+        base_url: str,
+        model: str,
+        *,
+        temperature: float = TEMPERATURE,
+        reply_schema: dict[str, object] | None = None,
+        transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
+        """`reply_schema` is a JSON schema that every reply is forced to follow."""
         self.model = model
+        self._temperature = temperature
+        self._reply_schema = reply_schema
         self._base_url = base_url.rstrip("/")
         self._client = httpx2.AsyncClient(timeout=TIMEOUT, transport=transport)
 
@@ -110,15 +119,17 @@ class OllamaModel:
         await self._client.aclose()
 
     async def stream(self, messages: Sequence[Message]) -> AsyncIterator[StreamEvent]:
-        body = {
+        body: dict[str, object] = {
             "model": self.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": True,
             # Thinking out loud first makes small models much slower, for little gain here.
             "think": False,
             "keep_alive": KEEP_ALIVE,
-            "options": {"temperature": TEMPERATURE, "num_ctx": CONTEXT_TOKENS},
+            "options": {"temperature": self._temperature, "num_ctx": CONTEXT_TOKENS},
         }
+        if self._reply_schema is not None:
+            body["format"] = self._reply_schema
         try:
             async with self._client.stream(
                 "POST", f"{self._base_url}/api/chat", json=body
