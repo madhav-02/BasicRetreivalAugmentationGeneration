@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Documents } from "@/components/documents";
 import { checkConnection, type Connection } from "@/lib/health";
 
 const STATUS: Record<Connection, { label: string; dot: string }> = {
@@ -27,13 +28,14 @@ async function ApiStatus() {
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 p-6">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-12">
       <h1 className="text-3xl font-semibold tracking-tight">
         Ask your documents
       </h1>
       <p className="text-neutral-600 dark:text-neutral-400">
-        Uploads and questions arrive in the next phase.
+        Upload a PDF and it becomes searchable once it is ready.
       </p>
+      <Documents />
       <Suspense
         fallback={<Status label="Checking connection…" dot="bg-neutral-400" />}
       >
