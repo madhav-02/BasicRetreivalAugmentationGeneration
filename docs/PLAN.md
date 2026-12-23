@@ -47,12 +47,12 @@ Most bad RAG answers are retrieval failures: the right passage never reached the
 | Parsing | Docling | Keeps headings, tables and page numbers; runs locally; OCR for scans |
 | Embeddings | Voyage `voyage-4`, 1024 dimensions | $0.06 per million tokens, first 200 million free |
 | Reranker | Voyage `rerank-3` | $0.05 per million tokens, first 200 million free |
-| Answers | Local model through Ollama, `qwen3.5:4b` to start | Free and private, runs on your Mac; model is a config value |
+| Answers | Local model through Ollama, `qwen3.5:4b` | Free and private, runs on your Mac; model is a config value |
 | Local run | Docker Compose | One command starts everything |
 
 No LangChain or LlamaIndex. The core pipeline is small, and writing it directly means you can understand and debug every step.
 
-**Answer model:** Phase 2 runs the same eval on a few local models (such as `qwen3.5:4b` and `granite4.2:3b`). A hosted model such as Claude stays an option if local answers aren't good enough; switching is one setting.
+**Answer model:** `qwen3.5:4b`, chosen in December 2026 on its baseline scores, without testing others. A different local or hosted model stays an option if answers aren't good enough; the scorecard can compare them.
 
 ### Estimated cost
 
@@ -116,7 +116,20 @@ Measure:
 - **Retrieval:** was the right passage in the top 8 (recall@8), and how high did it rank (MRR)?
 - **Answers:** correctness, support from the sources, and correct refusals. An LLM judge scores these, and you spot-check its scores by hand.
 
-**Done when:** one command prints a scorecard and we have a saved baseline for both answer models.
+**Done when:** one command prints a scorecard and we have a saved baseline.
+
+**Baseline, 23 December 2026** (40 questions, `qwen3.5:4b`, two runs):
+
+| Measure | Score |
+|---|---|
+| recall@8 | 93.8% |
+| MRR | 0.802 |
+| Correct answers | 30 and 31 of 32 |
+| Backed by the cited sources | 25 of 31, both times |
+| Unanswerable questions refused | 8 of 8 |
+| Whole answer after | about 6 seconds |
+
+The weakest part is citing: some right answers don't cite the passage they rely on.
 
 ### Phase 3: Better retrieval
 Add keyword search, then reranking, then question rewriting for follow-ups. Add one at a time and keep it only if the scorecard improves.
