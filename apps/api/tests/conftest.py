@@ -4,6 +4,8 @@ from pathlib import Path
 
 # Set before anything reads settings, so tests never touch the real database.
 os.environ["POSTGRES_DB"] = "rag_test"
+# The test client sends requests to "testserver".
+os.environ["ALLOWED_HOSTS"] = '["127.0.0.1", "localhost", "[::1]", "api", "testserver"]'
 
 import pytest
 from alembic import command

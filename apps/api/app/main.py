@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.jobs import job_app
 from app.routes import ask, documents, health
+from app.security import LocalOnlyMiddleware
 from app.settings import get_settings
 
 
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="RAG API", lifespan=lifespan)
+app.add_middleware(LocalOnlyMiddleware)
 app.include_router(health.router)
 app.include_router(documents.router)
 app.include_router(ask.router)

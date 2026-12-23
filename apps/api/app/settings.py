@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # is set up on Voyage, for faster ingestion of large documents.
     embedding_batch_tokens: PositiveInt = 6000
 
+    # Names this API answers to: on this computer, and inside Docker for the web app.
+    # Any other name is refused (see app/security.py).
+    allowed_hosts: list[str] = ["127.0.0.1", "localhost", "[::1]", "api"]
+
     # Writes the answers: a model run on this computer by the Ollama app.
     ollama_url: str = "http://127.0.0.1:11434"
     answer_model: str = "qwen3.5:4b"
