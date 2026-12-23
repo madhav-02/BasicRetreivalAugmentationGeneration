@@ -19,7 +19,7 @@ check-api:
 	cd apps/api && uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest -q
 
 check-web:
-	cd apps/web && npm run lint && npm run typecheck && npm run build
+	cd apps/web && npm run lint && npm run typecheck && npm test && npm run build
 
 # Reads a PDF inside the running worker, where fonts and models differ from your machine
 check-worker:
