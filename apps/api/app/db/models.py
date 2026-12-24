@@ -1,5 +1,7 @@
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from pgvector.sqlalchemy import Vector
@@ -11,12 +13,15 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     MetaData,
+    Numeric,
     Text,
     UniqueConstraint,
+    Uuid,
     func,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 EMBEDDING_DIMENSIONS = 1024
@@ -156,3 +161,28 @@ class MessageCitation(Base):
     # Section titles above the passage. These and the text are emptied when the document is deleted.
     headings: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
     text: Mapped[str]
+
+
+class QueryTrace(Base):
+    """How an answer was made. What each part holds is described in app/tracing.py."""
+
+    __tablename__ = "query_traces"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('answered', 'failed', 'stopped')", name="outcome"),
+    )
+
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    outcome: Mapped[str]
+    error: Mapped[str | None]
+    question: Mapped[str | None]
+    document_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid))
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    removed_citations: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    rerank_error: Mapped[str | None]
+    timings_ms: Mapped[dict[str, int]] = mapped_column(JSONB)
+    tokens: Mapped[dict[str, int]] = mapped_column(JSONB)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric)
+    versions: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
