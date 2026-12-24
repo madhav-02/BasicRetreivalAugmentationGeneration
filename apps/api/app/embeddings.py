@@ -18,16 +18,24 @@ from app.budget import Budget, DailyBudget, SpendingLimitError
 from app.db.models import EMBEDDING_DIMENSIONS
 from app.ingestion.chunking import estimate_tokens
 from app.settings import get_settings
+from app.voyage import OUTAGES, RATE_LIMITED, no_reply, refused
 
 VOYAGE_URL = "https://api.voyageai.com/v1/embeddings"
 MAX_TEXTS_PER_REQUEST = 1000  # Voyage's limit
 TIMEOUT = httpx2.Timeout(60, connect=10)
+# One question is answered in under a second, so a longer wait means that something is wrong.
+QUESTION_TIMEOUT = httpx2.Timeout(10, connect=5)
 
 # Rate limits and server trouble usually pass within a minute, so retries wait 2, 4, 8,
 # 16, 32 and then 60 seconds, about two minutes in all. Other errors won't fix themselves.
 MAX_ATTEMPTS = 7
 MAX_WAIT_SECONDS = 60
-RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+# With someone waiting for an answer, it is better to say soon that Voyage is down. A rate
+# limit is still waited for, because it is sure to pass within a minute.
+QUESTION_OUTAGE_ATTEMPTS = 3
+
+BUSY_NOTICE = "Voyage only allows a few searches a minute. Waiting for its next free moment…"
+OUTAGE_NOTICE = "Voyage isn't responding. Trying again…"
 
 InputType = Literal["document", "query"]
 
@@ -61,21 +69,29 @@ class VoyageEmbedder:
         batch_tokens: int,
         budget: Budget,
         *,
+        patient: bool = True,
+        on_wait: Callable[[str], None] | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """`patient` is for work that nobody is watching. `on_wait` is told, in words for the
+        user, why it is taking longer."""
         self.model = model
+        self._outage_attempts = MAX_ATTEMPTS if patient else QUESTION_OUTAGE_ATTEMPTS
+        self._on_wait = on_wait
         self._batch_tokens = batch_tokens
         self._budget = budget
         self._sleep = sleep
         self._client = httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"},
-            timeout=TIMEOUT,
+            timeout=TIMEOUT if patient else QUESTION_TIMEOUT,
             transport=transport,
         )
 
     @classmethod
-    def from_settings(cls) -> Self:
+    def from_settings(
+        cls, *, patient: bool = True, on_wait: Callable[[str], None] | None = None
+    ) -> Self:
         settings = get_settings()
         if settings.voyage_api_key is None:
             raise EmbeddingError("VOYAGE_API_KEY is not set. Add it to .env.")
@@ -84,6 +100,8 @@ class VoyageEmbedder:
             settings.embedding_model,
             settings.embedding_batch_tokens,
             DailyBudget.from_settings(),
+            patient=patient,
+            on_wait=on_wait,
         )
 
     async def __aenter__(self) -> Self:
@@ -138,8 +156,9 @@ class VoyageEmbedder:
             "truncation": False,
         }
         estimate = sum(estimate_tokens(t) for t in texts)
+        outages = 0
         for attempt in range(1, MAX_ATTEMPTS + 1):
-            last_try = attempt == MAX_ATTEMPTS
+            busy = False
             try:
                 async with self._budget.spend(self.model, estimate) as charge:
                     response = await self._client.post(VOYAGE_URL, json=body)
@@ -149,13 +168,17 @@ class VoyageEmbedder:
                         return result
                     charge.tokens = 0  # only answers are charged for
             except httpx2.TransportError as error:
-                if last_try:
-                    raise EmbeddingError(
-                        f"Could not reach Voyage: {type(error).__name__}"
-                    ) from None
+                problem = no_reply(error)
             else:
-                if response.status_code not in RETRY_STATUSES or last_try:
-                    raise EmbeddingError(_describe(response))
+                problem = _describe(response)
+                busy = response.status_code == RATE_LIMITED
+                if not busy and response.status_code not in OUTAGES:
+                    raise EmbeddingError(problem)
+            outages += not busy
+            if attempt == MAX_ATTEMPTS or outages == self._outage_attempts:
+                raise EmbeddingError(problem)
+            if self._on_wait:
+                self._on_wait(BUSY_NOTICE if busy else OUTAGE_NOTICE)
             await self._sleep(_wait_seconds(attempt))
         raise AssertionError("unreachable")
 
@@ -185,15 +208,14 @@ def _wait_seconds(attempt: int) -> float:
 
 def _describe(response: httpx2.Response) -> str:
     status = response.status_code
-    if status in (401, 403):
-        return f"Voyage rejected the API key (HTTP {status}). Check VOYAGE_API_KEY in .env."
-    if status == 429:
-        return "Voyage's rate limit was still exceeded after several retries."
+    if status in (401, 403, RATE_LIMITED) or status in OUTAGES:
+        return refused(status)
+    # Something is wrong with the request itself, and only Voyage knows what.
     try:
         detail = str(response.json().get("detail", ""))[:300]
     except ValueError:
         detail = ""
-    return f"Voyage request failed (HTTP {status}){': ' + detail if detail else ''}"
+    return f"{refused(status)} {detail}".strip()
 
 
 async def _main(texts: list[str]) -> None:

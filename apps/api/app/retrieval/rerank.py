@@ -17,6 +17,7 @@ from app.budget import Budget, DailyBudget, SpendingLimitError
 from app.ingestion.chunking import estimate_tokens
 from app.retrieval.search import Hit
 from app.settings import get_settings
+from app.voyage import RATE_LIMITED, no_reply, refused
 
 VOYAGE_URL = "https://api.voyageai.com/v1/rerank"
 
@@ -120,12 +121,12 @@ class VoyageReranker:
                     raise  # scores without reranking would be wrong, so stop instead
                 raise RerankError(str(error)) from None
             except httpx2.TransportError as error:
-                raise RerankError(f"Could not reach Voyage: {type(error).__name__}") from None
-            if response.status_code != 429 or attempt == self._attempts:
+                raise RerankError(no_reply(error)) from None
+            if response.status_code != RATE_LIMITED or attempt == self._attempts:
                 break
             await self._sleep(PATIENT_WAIT_SECONDS)
         # Not the reply's text, which could repeat what was in the documents.
-        raise RerankError(f"Voyage refused to rerank (HTTP {response.status_code})")
+        raise RerankError(refused(response.status_code))
 
     @staticmethod
     def _parse(response: httpx2.Response, hits: Sequence[Hit]) -> Ranking:

@@ -78,7 +78,8 @@ def test_no_connection_is_an_error_without_the_key() -> None:
 
     with pytest.raises(RerankError) as caught:
         rerank(handler, hits("ab"))
-    assert str(caught.value) == "Could not reach Voyage: ReadTimeout"
+    assert "took too long" in str(caught.value)
+    assert "secret-key" not in str(caught.value)
 
 
 def test_only_a_patient_reranker_waits_for_its_turn() -> None:

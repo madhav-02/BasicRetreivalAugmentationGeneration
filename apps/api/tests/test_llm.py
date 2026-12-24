@@ -6,6 +6,7 @@ import httpx2
 import pytest
 
 from app.generation.llm import (
+    BUSY_ATTEMPTS,
     CONTEXT_TOKENS,
     MAX_REPLY_TOKENS,
     Completion,
@@ -147,3 +148,22 @@ def test_other_failures_include_ollama_reason() -> None:
     reply = httpx2.Response(500, json={"error": "llama runner process has terminated"})
     with pytest.raises(ModelError, match=r"HTTP 500\): llama runner"):
         collect(FakeOllama(reply))
+
+
+def test_a_busy_ollama_is_asked_again_and_then_given_up_on() -> None:
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    async def run(*replies: httpx2.Response) -> list[StreamEvent]:
+        left = list(replies)
+        transport = httpx2.MockTransport(lambda request: left.pop(0))
+        async with OllamaModel("http://ollama", "m", transport=transport, sleep=sleep) as model:
+            return [event async for event in model.stream(QUESTION)]
+
+    busy = httpx2.Response(503, json={"error": "server busy"})
+    assert asyncio.run(run(busy, busy, ndjson(part("Hi"), done())))[0] == TextDelta("Hi")
+    assert len(waits) == 2
+    with pytest.raises(ModelError, match="busy"):
+        asyncio.run(run(*[busy] * BUSY_ATTEMPTS))

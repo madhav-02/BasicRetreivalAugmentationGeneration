@@ -7,7 +7,8 @@ uses ChatModel, so a different model or provider can be swapped in behind it.
 import asyncio
 import json
 import sys
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Literal, Protocol, Self
@@ -29,6 +30,11 @@ TEMPERATURE = 0.2
 MAX_REPLY_TOKENS = 1500
 # Keeps the model loaded between questions, so each one doesn't wait for it to load.
 KEEP_ALIVE = "15m"
+
+# Ollama says it is busy when too many requests are waiting. That passes quickly.
+BUSY = 503
+BUSY_ATTEMPTS = 4
+BUSY_WAIT_SECONDS = 2
 
 Role = Literal["system", "user", "assistant"]
 
@@ -98,12 +104,14 @@ class OllamaModel:
         max_reply_tokens: int = MAX_REPLY_TOKENS,
         reply_schema: dict[str, object] | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         """`reply_schema` is a JSON schema that every reply is forced to follow."""
         self.model = model
         self._temperature = temperature
         self._max_reply_tokens = max_reply_tokens
         self._reply_schema = reply_schema
+        self._sleep = sleep
         self._base_url = base_url.rstrip("/")
         self._client = httpx2.AsyncClient(timeout=TIMEOUT, transport=transport)
 
@@ -139,10 +147,30 @@ class OllamaModel:
         }
         if self._reply_schema is not None:
             body["format"] = self._reply_schema
+        for attempt in range(1, BUSY_ATTEMPTS + 1):
+            busy = False
+            # Closed right away if the answer is stopped, so that Ollama stops writing it.
+            async with aclosing(self._send(body)) as events:
+                async for event in events:
+                    if event is None:
+                        busy = True
+                    else:
+                        yield event
+            if not busy:
+                return
+            if attempt < BUSY_ATTEMPTS:
+                await self._sleep(BUSY_WAIT_SECONDS)
+        raise ModelError("Ollama is busy with other work. Wait a moment and try again.")
+
+    async def _send(self, body: dict[str, object]) -> AsyncGenerator[StreamEvent | None]:
+        """One request. Gives only None if Ollama was too busy to start on it."""
         try:
             async with self._client.stream(
                 "POST", f"{self._base_url}/api/chat", json=body
             ) as response:
+                if response.status_code == BUSY:
+                    yield None
+                    return
                 if response.status_code != 200:
                     await response.aread()
                     raise ModelError(self._describe(response))
@@ -158,9 +186,11 @@ class OllamaModel:
                 f"Can't reach Ollama at {self._base_url}. Is the Ollama app running?"
             ) from None
         except httpx2.TimeoutException:
-            raise ModelError("The model took too long to respond.") from None
+            raise ModelError("The model took too long to respond. Try again.") from None
         except httpx2.TransportError as error:
-            raise ModelError(f"Lost the connection to Ollama ({type(error).__name__}).") from None
+            raise ModelError(
+                f"Lost the connection to Ollama ({type(error).__name__}). Try again."
+            ) from None
         raise ModelError("The model stopped without finishing its answer.")
 
     @staticmethod

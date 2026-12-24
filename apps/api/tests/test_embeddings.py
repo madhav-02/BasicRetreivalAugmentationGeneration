@@ -162,7 +162,7 @@ def test_gives_up_after_the_last_attempt_without_waiting_again() -> None:
 
 def test_rate_limit_that_never_clears_says_so() -> None:
     fake = FakeVoyage(*[httpx2.Response(429)] * MAX_ATTEMPTS)
-    with pytest.raises(EmbeddingError, match="rate limit"):
+    with pytest.raises(EmbeddingError, match="limit on requests per minute"):
         embed(fake, ["hello"])
 
 
@@ -176,7 +176,7 @@ def test_bad_key_fails_at_once_without_revealing_it() -> None:
 
 def test_invalid_request_shows_voyage_reason_without_retrying() -> None:
     fake = FakeVoyage(httpx2.Response(400, json={"detail": "Input exceeds context length."}))
-    with pytest.raises(EmbeddingError, match=r"HTTP 400\): Input exceeds context length"):
+    with pytest.raises(EmbeddingError, match=r"HTTP 400\)\. Input exceeds context length"):
         embed(fake, ["hello"])
     assert len(fake.requests) == 1
 
