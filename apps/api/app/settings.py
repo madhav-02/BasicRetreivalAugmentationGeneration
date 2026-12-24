@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("../../data")
     max_upload_mb: PositiveInt = 50
+    # Longest document that is read. More pages need more memory (see docker-compose.yml).
+    max_pages: PositiveInt = 200
     # Where the PDF reading models are. If unset, they are downloaded on first use.
     docling_models_dir: Path | None = None
 

@@ -16,6 +16,7 @@ from app.ingestion.parsing import (
     Block,
     ParsedDocument,
     ParsingError,
+    check_text_length,
     parse_pdf,
     word_to_markdown,
 )
@@ -30,11 +31,11 @@ def parse_document(path: Path) -> ParsedDocument:
         case ".pdf":
             return parse_pdf(path)
         case ".docx":
-            blocks = read_markdown(word_to_markdown(path))
+            blocks = read_markdown(check_text_length(word_to_markdown(path)))
         case ".md":
-            blocks = read_markdown(decode(path.read_bytes()))
+            blocks = read_markdown(check_text_length(decode(path.read_bytes())))
         case ".txt":
-            blocks = read_text(decode(path.read_bytes()))
+            blocks = read_text(check_text_length(decode(path.read_bytes())))
         case other:
             raise ValueError(f"No reader for {other} files")
     if not blocks:

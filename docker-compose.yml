@@ -11,6 +11,7 @@ x-api: &api
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
     DATA_DIR: /data
     MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+    MAX_PAGES: ${MAX_PAGES:-}
     # Empty values are ignored, so the defaults in app/settings.py apply.
     VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
     EMBEDDING_BATCH_TOKENS: ${EMBEDDING_BATCH_TOKENS:-}

@@ -2,12 +2,14 @@ import zipfile
 from pathlib import Path
 
 import docx
+import pypdfium2
 import pytest
 
 from app.ingestion import parsing
 from app.ingestion.chunking import chunk_blocks
 from app.ingestion.parsing import ParsingError
 from app.ingestion.reading import decode, parse_document, read_markdown, read_text
+from app.settings import get_settings
 
 MARKDOWN = """---
 owner: Finance
@@ -108,3 +110,44 @@ def test_unusable_files_give_a_reason(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(parsing, "MAX_UNPACKED_BYTES", 5)
     with pytest.raises(ParsingError, match="too large"):
         parse_document(other)
+
+
+def blank_pdf(path: Path, pages: int) -> Path:
+    with pypdfium2.PdfDocument.new() as pdf:
+        for _ in range(pages):
+            pdf.new_page(100, 100)
+        pdf.save(path)
+    return path
+
+
+@pytest.fixture
+def three_pages_at_most(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "max_pages", 3)
+
+
+@pytest.mark.usefixtures("three_pages_at_most")
+def test_a_long_pdf_is_refused_without_reading_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected(path: Path, kind: str) -> None:
+        pytest.fail("read the PDF")
+
+    monkeypatch.setattr(parsing, "_convert", unexpected)
+    with pytest.raises(ParsingError, match=r"has 4 pages, and the limit is 3\. Split it"):
+        parse_document(blank_pdf(tmp_path / "long.pdf", 4))
+    parsing.check_page_count(blank_pdf(tmp_path / "fits.pdf", 3))
+
+
+@pytest.mark.usefixtures("three_pages_at_most")
+@pytest.mark.parametrize("name", ["long.txt", "long.md", "long.docx"])
+def test_a_file_without_pages_is_limited_by_its_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    path = tmp_path / name
+    fits = "x" * 3 * parsing.CHARS_PER_PAGE
+    monkeypatch.setattr("app.ingestion.reading.word_to_markdown", Path.read_text)
+    path.write_text(fits)
+    assert parse_document(path).blocks[0].text == fits
+    path.write_text(fits + "x")
+    with pytest.raises(ParsingError, match="about 4 pages of text, and the limit is 3"):
+        parse_document(path)

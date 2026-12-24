@@ -11,6 +11,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+import pypdfium2
+
 from app.settings import get_settings
 
 if TYPE_CHECKING:
@@ -26,6 +28,9 @@ MAX_HEADING_LENGTH = 200
 
 # A Word file is a zip archive, and a tiny one can be made to unpack into something huge.
 MAX_UNPACKED_BYTES = 500 * 1024 * 1024
+
+# How much text counts as a page in files without pages. Dense printed pages have this much.
+CHARS_PER_PAGE = 5000
 
 
 class ParsingError(Exception):
@@ -112,7 +117,35 @@ def _convert(path: Path, kind: str) -> "DoclingDocument":
     return result.document
 
 
+def check_page_count(path: Path) -> None:
+    """Quick, unlike reading the pages, so a PDF that is too long is refused at once."""
+    try:
+        with pypdfium2.PdfDocument(path) as pdf:
+            pages = len(pdf)
+    except pypdfium2.PdfiumError:
+        return  # damaged or password protected, which reading it explains
+    limit = get_settings().max_pages
+    if pages > limit:
+        raise ParsingError(
+            f"This PDF has {pages:,} pages, and the limit is {limit:,}. "
+            "Split it into smaller files and upload those"
+        )
+
+
+def check_text_length(text: str) -> str:
+    """The same limit for files without pages. Returns the text."""
+    limit = get_settings().max_pages
+    if len(text) > limit * CHARS_PER_PAGE:
+        pages = -(-len(text) // CHARS_PER_PAGE)
+        raise ParsingError(
+            f"This file has about {pages:,} pages of text, and the limit is {limit:,}. "
+            "Split it into smaller files and upload those"
+        )
+    return text
+
+
 def parse_pdf(path: Path) -> ParsedDocument:
+    check_page_count(path)
     document = _convert(path, "PDF")
     parsed = ParsedDocument(page_count=len(document.pages), blocks=tuple(_blocks(document)))
     if not parsed.blocks:
