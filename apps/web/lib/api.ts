@@ -15,7 +15,9 @@ export async function forwardToApi(
     return Response.json({ detail: "Cross-site request" }, { status: 403 });
   }
 
-  const headers = new Headers();
+  // The API logs everything it does for this request under the same ID.
+  const requestId = crypto.randomUUID();
+  const headers = new Headers({ "x-request-id": requestId });
   for (const name of ["content-type", "content-length"]) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
@@ -38,6 +40,7 @@ export async function forwardToApi(
       "cache-control": "no-store",
       // An uploaded file is only ever treated as the type we say it is.
       "x-content-type-options": "nosniff",
+      "x-request-id": requestId,
     });
     const disposition = response.headers.get("content-disposition");
     if (disposition !== null) replyHeaders.set("content-disposition", disposition);
@@ -46,7 +49,7 @@ export async function forwardToApi(
       headers: replyHeaders,
     });
   } catch (error) {
-    if (!request.signal.aborted) console.error(`API request failed: ${path}`, error);
+    if (!request.signal.aborted) console.error(`Request ${requestId} failed: ${path}`, error);
     return Response.json({ detail: "Can't reach the API" }, { status: 502 });
   }
 }

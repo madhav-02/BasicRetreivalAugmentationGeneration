@@ -19,6 +19,12 @@ x-api: &api
     ANSWER_MODEL: ${ANSWER_MODEL:-}
   volumes:
     - ./data/uploads:/data/uploads
+  # Old logs are dropped, so they can't fill the disk.
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
 
 # Ports are published on 127.0.0.1 only: the app has no login.
 services:
@@ -82,6 +88,7 @@ services:
   web:
     build: apps/web
     image: rag-web
+    logging: *logging
     environment:
       API_URL: http://api:8000
     ports:
