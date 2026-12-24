@@ -1,4 +1,4 @@
-.PHONY: up down db backup restore logs scorecard traps check check-api check-web check-worker
+.PHONY: up down db backup restore logs scorecard traps check e2e check-api check-web check-worker
 
 # Build and start everything, and wait until it is healthy
 up:
@@ -53,6 +53,14 @@ check-api:
 
 check-web:
 	cd apps/web && npm run lint && npm run typecheck && npm test && npm run build
+
+# Uploads, asks, checks the source and deletes, in a separate copy of the app that is thrown
+# away afterwards. Voyage and Ollama are replaced by stand-ins, so it costs nothing.
+E2E = docker compose --project-directory . -f docker-compose.yml -f e2e/docker-compose.yml
+e2e:
+	$(E2E) up --build --detach --wait providers api worker web && python3 e2e/journey.py; result=$$?; \
+		if [ $$result -ne 0 ]; then $(E2E) logs --no-color --tail 60 api worker web providers; fi; \
+		$(E2E) down --volumes; exit $$result
 
 # Reads a PDF inside the running worker, where fonts and models differ from your machine
 check-worker:

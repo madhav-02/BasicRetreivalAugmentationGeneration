@@ -1,0 +1,102 @@
+"""Stands in for Voyage and Ollama during the end-to-end test, so it is free and always the same.
+
+It answers the same requests in the same format. Its "models" only compare words, which is
+enough to find the right passage in a small document and to quote a sentence from it.
+"""
+
+import json
+import math
+import re
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+KEY = "Bearer e2e-not-a-real-key"
+DIMENSIONS = 1024
+NOT_FOUND = "I couldn't find the answer to that in your documents."
+COMMON = set(
+    "a an and are be by do does for from get how i in is it many much of on or the to what".split()
+)
+
+
+def words(text):
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in COMMON}
+
+
+def embedding(text):
+    vector = [0.0] * DIMENSIONS
+    for word in words(text) or {"empty"}:
+        vector[zlib.crc32(word.encode()) % DIMENSIONS] += 1.0
+    length = math.sqrt(sum(x * x for x in vector))
+    return [x / length for x in vector]
+
+
+def rewrite(prompt):
+    """Says what "they" are, but only if the conversation about them was sent along."""
+    last = re.search(r"^Last question: (.*)$", prompt, re.MULTILINE)[1]
+    knows = re.search(r"^User: .*annual leave", prompt, re.MULTILINE)
+    return last.replace("they", "unused days") if knows else last
+
+
+def answer(prompt):
+    """The sentence that shares the most words with the question, and where it was."""
+    question = words(prompt.rsplit("Question: ", 1)[1])
+    best = (1, NOT_FOUND)  # one word in common is too little to call an answer
+    for number, passage in re.findall(
+        r'<passage number="(\d+)">\n(.*?)\n</passage>', prompt, re.DOTALL
+    ):
+        text = passage.split("\n\n", 1)[1]
+        for sentence in re.split(r"(?<=\.)\s+|\n", text):
+            shared = len(question & words(sentence))
+            if shared > best[0]:
+                best = (shared, f"{sentence.strip()} [{number}]")
+    return best[1]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if self.path == "/api/chat":
+            return self.chat(body)
+        if self.headers["authorization"] != KEY:
+            return self.reply({"detail": "wrong key"}, 401)
+        if self.path == "/v1/embeddings":
+            texts = body["input"]
+            data = [{"index": i, "embedding": embedding(t)} for i, t in enumerate(texts)]
+        elif self.path == "/v1/rerank":
+            texts, question = body["documents"], words(body["query"])
+            data = [
+                {"index": i, "relevance_score": len(question & words(t)) / (len(question) or 1)}
+                for i, t in enumerate(texts)
+            ]
+        else:
+            return self.reply({"detail": "no such address"}, 404)
+        return self.reply(
+            {"data": data, "usage": {"total_tokens": sum(len(t) // 4 for t in texts)}}
+        )
+
+    def chat(self, body):
+        system, user = (m["content"] for m in body["messages"])
+        text = (rewrite if "Rewrite the user's" in system else answer)(user)
+        # Word by word, as a real model writes.
+        lines = [
+            {"message": {"content": piece}, "done": False} for piece in re.findall(r"\S+\s*", text)
+        ]
+        lines.append(
+            {"done": True, "done_reason": "stop", "prompt_eval_count": 100, "eval_count": 20}
+        )
+        self.reply(b"".join(json.dumps(line).encode() + b"\n" for line in lines))
+
+    def do_GET(self):
+        self.reply({"status": "ok"})
+
+    def reply(self, content, status=200):
+        data = content if isinstance(content, bytes) else json.dumps(content).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 9000), Handler).serve_forever()  # noqa: S104

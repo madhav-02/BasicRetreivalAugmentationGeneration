@@ -34,6 +34,7 @@ You also need [uv](https://docs.astral.sh/uv/) and Node.js 24 or newer.
 npm ci --prefix apps/web
 make db      # start the database
 make check   # formatting, linting, types, tests and web build
+make e2e     # the whole journey in a throwaway copy of the app, for free
 ```
 
 ## Layout
@@ -41,4 +42,5 @@ make check   # formatting, linting, types, tests and web build
 - `apps/api`: FastAPI backend and background worker
 - `apps/web`: Next.js interface
 - `evals`: quality tests
+- `e2e`: end-to-end test and its stand-ins for Voyage and Ollama
 - `data`: your documents (never committed)

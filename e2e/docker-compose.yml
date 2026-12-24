@@ -1,0 +1,49 @@
+# A second copy of the app for the end-to-end test (`make e2e`), used on top of the normal
+# docker-compose.yml. It has its own name, ports, database and files, so it can run next to
+# the real app and never sees your documents. Everything in it is thrown away afterwards.
+name: rag-e2e
+
+x-fakes: &fakes
+  user: root # so it can write to the new, empty volume
+  environment:
+    VOYAGE_URL: http://providers:9000/v1
+    VOYAGE_API_KEY: e2e-not-a-real-key
+    OLLAMA_URL: http://providers:9000
+  volumes: !override
+    - uploads:/data/uploads
+
+services:
+  providers:
+    image: rag-api
+    command: ["python", "/providers.py"]
+    volumes:
+      - ./e2e/providers.py:/providers.py:ro
+    depends_on:
+      migrate: # only so that the image has been built
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:9000/')"]
+      interval: 5s
+      start_period: 10s
+      start_interval: 1s
+
+  db:
+    ports: !reset []
+
+  migrate:
+    <<: *fakes
+
+  api:
+    <<: *fakes
+    ports: !override
+      - "127.0.0.1:8100:8000"
+
+  worker:
+    <<: *fakes
+
+  web:
+    ports: !override
+      - "127.0.0.1:3100:3000"
+
+volumes:
+  uploads:
