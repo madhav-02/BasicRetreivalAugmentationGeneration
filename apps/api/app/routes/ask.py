@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.generation.answer import AnswerDone, AnswerText, stream_answer
 from app.generation.llm import ChatModel, ModelError, OllamaModel
-from app.retrieval.search import search_question
+from app.retrieval.hybrid import search_question
 
 logger = logging.getLogger(__name__)
 

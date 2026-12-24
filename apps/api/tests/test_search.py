@@ -1,6 +1,6 @@
 import asyncio
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from itertools import pairwise
 from uuid import UUID
 
@@ -9,10 +9,8 @@ from sqlalchemy import create_engine, insert, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.models import EMBEDDING_DIMENSIONS, Chunk, Document, DocumentStatus
-from app.embeddings import Embeddings, InputType
-from app.retrieval.search import DEFAULT_LIMIT, Hit, search_chunks, search_question
+from app.retrieval.search import Hit, search_chunks
 from app.settings import get_settings
-from tests.test_pipeline import FakeEmbedder
 
 MODEL = "voyage-4"
 
@@ -126,51 +124,3 @@ def test_limit_is_respected() -> None:
 @pytest.mark.usefixtures("database")
 def test_empty_library_finds_nothing() -> None:
     assert search(LEAVE) == []
-
-
-class QuestionEmbedder(FakeEmbedder):
-    """Embeds every question as the given direction, under the searched model's name."""
-
-    model = MODEL
-
-    def __init__(self, vector: list[float]) -> None:
-        super().__init__()
-        self.vector = vector
-
-    async def embed(self, texts: Sequence[str], input_type: InputType) -> Embeddings:
-        self.calls.append((list(texts), input_type))
-        return Embeddings([self.vector for _ in texts], 3)
-
-
-def ask(embedder: QuestionEmbedder, question: str, **options: int) -> list[Hit]:
-    async def run() -> list[Hit]:
-        engine = create_async_engine(get_settings().database_url)
-        try:
-            async with AsyncSession(engine) as session:
-                return await search_question(session, embedder, question, **options)
-        finally:
-            await engine.dispose()
-
-    return asyncio.run(run())
-
-
-@pytest.mark.usefixtures("library")
-def test_question_is_embedded_as_a_query_and_searched() -> None:
-    embedder = QuestionEmbedder(EXPENSES)
-    hits = ask(embedder, "  What can I claim for taxis?  ")
-    assert embedder.calls == [(["What can I claim for taxis?"], "query")]
-    assert hits[0].text == "Taxis up to $45"
-    assert len(hits) == 4  # fewer passages than the default limit
-
-
-@pytest.mark.usefixtures("library")
-def test_question_search_respects_the_limit() -> None:
-    assert DEFAULT_LIMIT == 8
-    assert len(ask(QuestionEmbedder(LEAVE), "leave?", limit=1)) == 1
-
-
-def test_blank_question_is_refused_without_calling_the_provider() -> None:
-    embedder = QuestionEmbedder(LEAVE)
-    with pytest.raises(ValueError, match="Ask a question"):
-        ask(embedder, "   ")
-    assert embedder.calls == []

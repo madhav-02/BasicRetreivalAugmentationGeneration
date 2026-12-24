@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.embeddings import EmbeddingError, VoyageEmbedder
 from app.generation.citations import MARKER, Citation, CitationStream
 from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, TextDelta
-from app.retrieval.search import Hit, search_question
+from app.retrieval.hybrid import search_question
+from app.retrieval.search import Hit
 from app.settings import get_settings
 
 # Recorded with each answer later, so a change in answers can be traced to a prompt change.

@@ -11,7 +11,8 @@ from app.generation.answer import NOT_FOUND
 from app.generation.llm import Message, ModelError, StreamEvent, TextDelta
 from app.routes import ask
 from tests.test_answer import ScriptedModel
-from tests.test_search import EXPENSES, QuestionEmbedder, library  # noqa: F401
+from tests.test_hybrid import QuestionEmbedder
+from tests.test_search import EXPENSES, library  # noqa: F401
 
 Event = tuple[str, dict[str, Any]]
 Use = Callable[[QuestionEmbedder | Exception, ScriptedModel], ScriptedModel]

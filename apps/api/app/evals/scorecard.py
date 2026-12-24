@@ -37,7 +37,8 @@ from app.evals.runs import (
 )
 from app.generation.answer import PROMPT_VERSION, Answer, AnswerDone, stream_answer
 from app.generation.llm import ChatModel, ModelError, OllamaModel
-from app.retrieval.search import DEFAULT_LIMIT, Hit, search_chunks
+from app.retrieval.hybrid import search_both
+from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
 
 
@@ -95,7 +96,9 @@ async def score_questions(
     run.add_embedding_tokens(embedded.tokens)
     for question, vector in zip(waiting, embedded.vectors, strict=True):
         start = time.monotonic()
-        passages = await search_chunks(session, vector, embedder.model, DEFAULT_LIMIT)
+        passages = await search_both(
+            session, question.question, vector, embedder.model, DEFAULT_LIMIT
+        )
         search_seconds = time.monotonic() - start
         answer, first_text_seconds, answer_seconds = await _timed_answer(
             model, question.question, passages

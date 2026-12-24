@@ -30,7 +30,8 @@ from app.evals.questions import (
     load_questions,
     normalise,
 )
-from app.retrieval.search import DEFAULT_LIMIT, Hit, search_chunks
+from app.retrieval.hybrid import search_both
+from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
 
 
@@ -100,7 +101,7 @@ async def score_retrieval(
 
     scores = []
     for question, vector in zip(answerable, embedded.vectors, strict=True):
-        hits = await search_chunks(session, vector, embedder.model, limit)
+        hits = await search_both(session, question.question, vector, embedder.model, limit)
         scores.append(
             QuestionScore(
                 question=question,
