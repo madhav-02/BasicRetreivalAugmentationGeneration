@@ -18,6 +18,8 @@ Open http://localhost:3000. `make down` stops everything and keeps your data.
 
 `make logs` shows what the app has been doing. `make logs ID=...` shows only what belongs to one document or answer; an answer's ID is in the address of its “How was this answered?” page. Logs never hold your keys, questions or document text.
 
+The app spends at most $1 a day on Voyage. To change that, set `DAILY_SPEND_LIMIT_USD` in `.env` and run `make up` again.
+
 The database password is set when the database is first created. Changing it in `.env` later does not change the database.
 
 ## Develop

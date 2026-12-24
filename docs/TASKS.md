@@ -81,7 +81,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 - [x] **5.1 Traces.** Save question, candidates, scores, timings, tokens, cost and versions. *Check:* every answer has a trace.
 - [x] **5.2 Trace page.** Show why an answer came out the way it did. *Check:* a wrong answer can be diagnosed from the page.
 - [x] **5.3 Structured logs.** Request IDs across API and worker, with no keys or document text. *Check:* follow one upload through the logs.
-- [ ] **5.4 Spending cap.** Daily limit checked before every paid call. *Check:* calls are refused at the limit with a clear message.
+- [x] **5.4 Spending cap.** Daily limit checked before every paid call. *Check:* calls are refused at the limit with a clear message.
 - [ ] **5.5 [You] Provider limits.** Set spending limits in the provider consoles where available. *Check:* you confirm.
 - [ ] **5.6 Provider failures.** Consistent handling of timeouts, rate limits and outages. *Check:* simulate each one.
 - [ ] **5.7 Crash recovery.** Detect and resume stuck jobs. *Check:* kill the worker mid-upload and it recovers.

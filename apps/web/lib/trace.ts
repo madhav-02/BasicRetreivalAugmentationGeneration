@@ -69,7 +69,7 @@ export function story(trace: Trace): string[] {
   }
   if (trace.rerank_error !== null) {
     lines.push(
-      `The second sorting of the passages failed, so they may be in a worse order than usual. ${trace.rerank_error}.`,
+      `The second sorting of the passages failed, so they may be in a worse order than usual. ${trace.rerank_error.replace(/\.$/, "")}.`,
     );
   }
   if (trace.outcome === "failed") {

@@ -14,6 +14,7 @@ x-api: &api
     # Empty values are ignored, so the defaults in app/settings.py apply.
     VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
     EMBEDDING_BATCH_TOKENS: ${EMBEDDING_BATCH_TOKENS:-}
+    DAILY_SPEND_LIMIT_USD: ${DAILY_SPEND_LIMIT_USD:-}
     # Ollama runs on the Mac itself, outside Docker, so it can use the graphics chip.
     OLLAMA_URL: http://host.docker.internal:11434
     ANSWER_MODEL: ${ANSWER_MODEL:-}
