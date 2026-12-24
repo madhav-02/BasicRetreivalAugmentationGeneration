@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.budget import SpendingLimitError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.ingestion.pipeline import ingest_document, mark_failed
-from app.logs import request_context
+from app.logs import current_request_id, request_context
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -47,6 +47,10 @@ async def ping() -> str:
 INGEST_RETRY = RetryStrategy(max_attempts=3, exponential_wait=5, retry_exceptions={EmbeddingError})
 
 
+# IDs of the jobs this process is working on, which recovery must leave alone.
+running: set[int | None] = set()
+
+
 def make_embedder() -> AbstractAsyncContextManager[Embedder]:
     """Replaced in tests, so they never call Voyage."""
     return VoyageEmbedder.from_settings()
@@ -56,8 +60,19 @@ def make_embedder() -> AbstractAsyncContextManager[Embedder]:
 async def ingest(context: JobContext, document_id: str, request_id: str | None = None) -> None:
     """Reads, splits and embeds one uploaded document, then stores its passages. Its logs
     carry the ID of the request that uploaded it."""
-    with request_context(request_id):
-        await _ingest(context, document_id)
+    running.add(context.job.id)
+    try:
+        with request_context(request_id):
+            await _ingest(context, document_id)
+    finally:
+        running.discard(context.job.id)
+
+
+async def queue_ingest(document_id: UUID) -> None:
+    # The lock stops two jobs for the same document from running at once.
+    await ingest.configure(lock=str(document_id)).defer_async(
+        document_id=str(document_id), request_id=current_request_id()
+    )
 
 
 async def _ingest(context: JobContext, document_id: str) -> None:
