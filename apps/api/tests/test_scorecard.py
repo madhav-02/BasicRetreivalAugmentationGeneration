@@ -32,6 +32,8 @@ QUESTIONS = [
     Question(id="moon", kind=Kind.UNANSWERABLE, question="moon"),
 ]
 
+REWRITER = ScriptedModel("taxis")
+
 
 class FailsAfter(ScriptedModel):
     """Answers a number of questions, then breaks, like a closed laptop or stopped Ollama."""
@@ -61,7 +63,7 @@ def score(folder: Path, model: ScriptedModel, judge: FakeJudge, embedder: Lookup
             async with AsyncSession(engine) as session:
                 setup = await describe_setup(session, embedder, model, judge, QUESTIONS)
                 run = find_unfinished(folder, setup) or Run.start(folder, setup, len(QUESTIONS))
-                await score_questions(session, embedder, model, judge, QUESTIONS, run)
+                await score_questions(session, embedder, model, REWRITER, judge, QUESTIONS, run)
                 return run
         finally:
             await engine.dispose()

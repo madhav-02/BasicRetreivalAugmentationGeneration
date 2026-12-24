@@ -30,6 +30,8 @@ from app.evals.questions import (
     load_questions,
     normalise,
 )
+from app.generation.llm import ChatModel, ModelError
+from app.generation.rewrite import rewrite_model, standalone_question
 from app.retrieval.hybrid import search_both
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
@@ -78,6 +80,7 @@ def find_ranks(sources: Sequence[Source], hits: Sequence[Hit]) -> tuple[int | No
 async def score_retrieval(
     session: AsyncSession,
     embedder: Embedder,
+    rewriter: ChatModel,
     questions: Sequence[Question],
     limit: int = DEFAULT_LIMIT,
 ) -> RetrievalScore:
@@ -86,8 +89,9 @@ async def score_retrieval(
     if not answerable:
         raise QuestionsError(["there are no answerable questions to score"])
 
+    asked = [await standalone_question(rewriter, q.question, q.history) for q in answerable]
     # Embedded together: one request instead of one per question.
-    embedded = await embedder.embed([q.question for q in answerable], "query")
+    embedded = await embedder.embed(asked, "query")
     rows = await session.execute(
         select(Document.filename, Chunk.text)
         .join(Chunk, Chunk.document_id == Document.id)
@@ -100,8 +104,8 @@ async def score_retrieval(
     stored = [(filename, text) for filename, text in rows]
 
     scores = []
-    for question, vector in zip(answerable, embedded.vectors, strict=True):
-        hits = await search_both(session, question.question, vector, embedder.model, limit)
+    for question, text, vector in zip(answerable, asked, embedded.vectors, strict=True):
+        hits = await search_both(session, text, vector, embedder.model, limit)
         scores.append(
             QuestionScore(
                 question=question,
@@ -142,8 +146,12 @@ async def _main() -> None:
     questions = [q for q in questions if not q.held_out]
     engine = create_async_engine(settings.database_url)
     try:
-        async with VoyageEmbedder.from_settings() as embedder, AsyncSession(engine) as session:
-            print(report(await score_retrieval(session, embedder, questions)))
+        async with (
+            VoyageEmbedder.from_settings() as embedder,
+            rewrite_model() as rewriter,
+            AsyncSession(engine) as session,
+        ):
+            print(report(await score_retrieval(session, embedder, rewriter, questions)))
     finally:
         await engine.dispose()
 
@@ -151,5 +159,5 @@ async def _main() -> None:
 if __name__ == "__main__":
     try:
         asyncio.run(_main())
-    except (EmbeddingError, QuestionsError) as error:
+    except (EmbeddingError, ModelError, QuestionsError) as error:
         raise SystemExit(str(error)) from None

@@ -14,8 +14,10 @@ from app.evals.retrieval import (
     report,
     score_retrieval,
 )
+from app.generation.rewrite import Exchange
 from app.retrieval.search import Hit
 from app.settings import get_settings
+from tests.test_answer import ScriptedModel
 from tests.test_search import EXPENSES, HOURS, LEAVE, MODEL, library
 
 __all__ = ["library"]  # a fixture, used by name
@@ -91,7 +93,9 @@ def score(embedder: Lookup, questions: list[Question], limit: int) -> RetrievalS
         engine = create_async_engine(get_settings().database_url)
         try:
             async with AsyncSession(engine) as session:
-                return await score_retrieval(session, embedder, questions, limit)
+                return await score_retrieval(
+                    session, embedder, ScriptedModel("leave"), questions, limit
+                )
         finally:
             await engine.dispose()
 
@@ -137,3 +141,16 @@ def test_only_unanswerable_questions_cannot_be_scored() -> None:
     moon = Question(id="moon", kind=Kind.UNANSWERABLE, question="moon")
     with pytest.raises(QuestionsError, match="no answerable questions"):
         score(Lookup({}), [moon], limit=8)
+
+
+def test_a_follow_up_is_searched_for_as_a_full_question(library: dict[str, UUID]) -> None:
+    follow_up = Question(
+        id="follow-up",
+        kind=Kind.FACT,
+        question="How much of it?",
+        answer="25 days",
+        sources=(source("25 days of leave"),),
+        history=(Exchange("Do I get leave?", "Yes."),),
+    )
+    # The scripted model rewrites it to "leave". Looking up anything else would fail.
+    assert score(Lookup({"leave": LEAVE}), [follow_up], limit=2).recall == 1

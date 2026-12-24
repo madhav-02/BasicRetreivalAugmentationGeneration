@@ -37,6 +37,7 @@ from app.evals.runs import (
 )
 from app.generation.answer import PROMPT_VERSION, Answer, AnswerDone, stream_answer
 from app.generation.llm import ChatModel, ModelError, OllamaModel
+from app.generation.rewrite import rewrite_model, standalone_question
 from app.retrieval.hybrid import search_both
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
@@ -81,6 +82,7 @@ async def score_questions(
     session: AsyncSession,
     embedder: Embedder,
     model: ChatModel,
+    rewriter: ChatModel,
     judge: ChatModel,
     questions: Sequence[Question],
     run: Run,
@@ -92,23 +94,23 @@ async def score_questions(
     if not waiting:
         return
     # Embedded together: one request instead of one per question.
-    embedded = await embedder.embed([q.question for q in waiting], "query")
+    asked = [await standalone_question(rewriter, q.question, q.history) for q in waiting]
+    embedded = await embedder.embed(asked, "query")
     run.add_embedding_tokens(embedded.tokens)
-    for question, vector in zip(waiting, embedded.vectors, strict=True):
+    for question, text, vector in zip(waiting, asked, embedded.vectors, strict=True):
         start = time.monotonic()
-        passages = await search_both(
-            session, question.question, vector, embedder.model, DEFAULT_LIMIT
-        )
+        passages = await search_both(session, text, vector, embedder.model, DEFAULT_LIMIT)
         search_seconds = time.monotonic() - start
-        answer, first_text_seconds, answer_seconds = await _timed_answer(
-            model, question.question, passages
-        )
+        answer, first_text_seconds, answer_seconds = await _timed_answer(model, text, passages)
         run.add_result(
             Result(
                 question=question,
                 ranks=find_ranks(question.sources, passages),
                 answer=answer,
-                judgement=await judge_answer(judge, question, answer),
+                # The judge doesn't see the conversation, so it needs the full question too.
+                judgement=await judge_answer(
+                    judge, question.model_copy(update={"question": text}), answer
+                ),
                 search_seconds=search_seconds,
                 first_text_seconds=first_text_seconds,
                 answer_seconds=answer_seconds,
@@ -143,6 +145,7 @@ async def _main() -> None:
         async with (
             VoyageEmbedder.from_settings() as embedder,
             OllamaModel.from_settings() as model,
+            rewrite_model() as rewriter,
             judge_model() as judge,
             AsyncSession(engine) as session,
         ):
@@ -156,6 +159,7 @@ async def _main() -> None:
                 session,
                 embedder,
                 model,
+                rewriter,
                 judge,
                 questions,
                 run,

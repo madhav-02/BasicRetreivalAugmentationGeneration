@@ -18,6 +18,10 @@ List every passage the answer needs. Sources are quotes rather than passage ids,
 ids change each time a document is indexed again. An `unanswerable` question has no
 answer or sources. `held_out = true` sets a question aside for the final test.
 
+A follow-up also says what came before it, oldest first:
+
+    history = [{ question = "How much leave do I get?", answer = "25 days." }]
+
 To check the file, and that every quote is on its page in data/samples:
 python -m app.evals.questions
 """
@@ -34,6 +38,7 @@ from typing import Annotated
 import pypdfium2
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from app.generation.rewrite import Exchange
 from app.settings import get_settings
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -76,6 +81,7 @@ class Question(_Entry):
     answer: Text | None = None
     sources: tuple[Source, ...] = ()
     held_out: bool = False
+    history: tuple[Exchange, ...] = ()  # what was said before a follow-up
 
 
 def normalise(text: str) -> str:
