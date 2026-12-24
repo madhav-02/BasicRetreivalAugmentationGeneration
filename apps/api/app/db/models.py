@@ -6,14 +6,17 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
     CheckConstraint,
+    Computed,
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     MetaData,
     Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 EMBEDDING_DIMENSIONS = 1024
@@ -73,6 +76,7 @@ class Chunk(Base):
     __table_args__ = (
         UniqueConstraint("document_id", "position"),
         CheckConstraint("page_end >= page_start", name="page_order"),
+        Index("ix_chunks_words", "words", postgresql_using="gin"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
@@ -87,3 +91,8 @@ class Chunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     # Vectors from different models can't be compared, so record which one made this.
     embedding_model: Mapped[str]
+    # The words in the headings and text, for keyword search. Postgres fills this in itself
+    # (see migration 0004). Deferred: only Postgres needs it, so it isn't loaded.
+    words: Mapped[str] = mapped_column(
+        TSVECTOR, Computed("passage_words(headings, text)", persisted=True), deferred=True
+    )
