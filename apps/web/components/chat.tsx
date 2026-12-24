@@ -8,7 +8,8 @@ import {
   useState,
 } from "react";
 import { Feedback } from "@/components/feedback";
-import { ask, type Citation, pageLabel } from "@/lib/ask";
+import { Source } from "@/components/source";
+import { ask, type Citation } from "@/lib/ask";
 import { readConversation } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 import { AnswerText } from "@/lib/markdown";
@@ -27,20 +28,22 @@ type Exchange = {
   note: string;
 };
 
-function Sources({ citations }: { citations: Citation[] }) {
+function Sources({
+  citations,
+  messageId,
+}: {
+  citations: Citation[];
+  messageId: string | null;
+}) {
   return (
     <div className="text-sm">
       <h3 className="font-medium">Sources</h3>
       <ol className="mt-1 flex flex-col gap-1 text-neutral-600 dark:text-neutral-400">
-        {citations.map((citation) => {
-          const pages = pageLabel(citation);
-          return (
-            <li key={citation.number} className="wrap-anywhere">
-              [{citation.number}] {citation.filename}
-              {pages !== null && `, ${pages}`}
-            </li>
-          );
-        })}
+        {citations.map((citation) => (
+          <li key={citation.number} className="wrap-anywhere">
+            <Source citation={citation} messageId={messageId} />
+          </li>
+        ))}
       </ol>
     </div>
   );
@@ -70,7 +73,7 @@ function ExchangeView({ exchange }: { exchange: Exchange }) {
             {error}
           </p>
         )}
-        {citations.length > 0 && <Sources citations={citations} />}
+        {citations.length > 0 && <Sources citations={citations} messageId={exchange.messageId} />}
       </div>
       {state === "done" && exchange.messageId !== null && (
         <Feedback
