@@ -1,4 +1,4 @@
-.PHONY: up down db logs scorecard check check-api check-web check-worker
+.PHONY: up down db logs scorecard traps check check-api check-web check-worker
 
 # Build and start everything, and wait until it is healthy
 up:
@@ -16,6 +16,10 @@ db:
 # What the app has been doing. With ID=... only what belongs to that request, document or answer
 logs:
 	@docker compose logs --no-color --no-log-prefix api worker | (cd apps/api && uv run python -m app.logs "$(ID)")
+
+# Checks that instructions hidden in documents aren't obeyed. Takes about half a minute.
+traps:
+	cd apps/api && uv run python -m app.evals.injection
 
 # Score search and answers on your test questions, keeping a Mac awake until it is done.
 # If it is interrupted, run it again to continue.
