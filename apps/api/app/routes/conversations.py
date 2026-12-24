@@ -3,8 +3,8 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, select
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete, select, update
 
 from app.db.models import Conversation, Message, MessageCitation
 from app.db.session import SessionDep
@@ -39,6 +39,13 @@ class MessageOut(BaseModel):
     answer: str | None  # empty if it was stopped or failed
     found: bool | None
     citations: list[CitationOut]
+    helpful: bool | None
+    feedback_note: str | None
+
+
+class Feedback(BaseModel):
+    helpful: bool | None  # empty takes it back
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class ConversationDetail(ConversationOut):
@@ -81,6 +88,8 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
                 answer=m.answer,
                 found=m.found,
                 citations=citations[m.id],
+                helpful=m.helpful,
+                feedback_note=m.feedback_note,
             )
             for m in messages
         ],
@@ -99,3 +108,25 @@ async def delete_conversation(conversation_id: UUID, session: SessionDep) -> Non
     await session.commit()
     if deleted is None:
         raise NOT_FOUND
+
+
+@router.put(
+    "/messages/{message_id}/feedback",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"description": "No such answer"}},
+)
+async def give_feedback(message_id: UUID, feedback: Feedback, session: SessionDep) -> None:
+    """Replaces any feedback given on this answer before."""
+    note = (feedback.note or "").strip() or None
+    saved = await session.scalar(
+        update(Message)
+        .where(Message.id == message_id, Message.answer.is_not(None))
+        .values(
+            helpful=feedback.helpful,
+            feedback_note=note if feedback.helpful is not None else None,
+        )
+        .returning(Message.id)
+    )
+    await session.commit()
+    if saved is None:
+        raise HTTPException(404, "This answer doesn't exist any more")

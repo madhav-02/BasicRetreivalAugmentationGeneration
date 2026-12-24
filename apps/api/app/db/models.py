@@ -125,6 +125,9 @@ class Message(Base):
     found: Mapped[bool | None]
     answer_model: Mapped[str | None]
     prompt_version: Mapped[str | None]
+    # Your verdict on the answer: thumbs up or down, and why. Empty until you give one.
+    helpful: Mapped[bool | None]
+    feedback_note: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

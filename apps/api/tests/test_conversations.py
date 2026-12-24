@@ -133,3 +133,28 @@ def test_titles_are_short_and_on_one_line() -> None:
     assert title.endswith("word…")
     assert len(title) <= MAX_TITLE_LENGTH
     assert len(make_title("x" * 500)) == MAX_TITLE_LENGTH
+
+
+def test_feedback_is_stored_with_its_answer(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    saved = ask(client, "Taxis?")
+    url = f"/conversations/messages/{saved['message_id']}/feedback"
+
+    def stored() -> tuple[bool | None, str | None]:
+        [message] = read(client, saved["conversation_id"])["messages"]
+        return message["helpful"], message["feedback_note"]
+
+    assert stored() == (None, None)
+    assert client.put(url, json={"helpful": False, "note": " Old rate "}).status_code == 204
+    assert stored() == (False, "Old rate")
+    assert client.put(url, json={"helpful": True}).status_code == 204
+    assert stored() == (True, None)
+    assert client.put(url, json={"helpful": None, "note": "ignored"}).status_code == 204
+    assert stored() == (None, None)
+
+
+def test_only_finished_answers_take_feedback(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), BrokenMidway(ModelError("Lost the connection")))
+    for message_id in (ask(client, "Taxis?")["message_id"], uuid4()):
+        url = f"/conversations/messages/{message_id}/feedback"
+        assert client.put(url, json={"helpful": True}).status_code == 404
