@@ -19,11 +19,9 @@ from uuid import UUID
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.budget import PRICES
 from app.db.models import Message, QueryTrace
 from app.retrieval.search import Hit
-
-# Dollars per million tokens, without the free allowance. Local models cost nothing.
-PRICES = {"voyage-4": Decimal("0.06"), "rerank-3": Decimal("0.05")}
 
 Stage = Literal["meaning", "keywords", "merged", "reranked"]
 Step = Literal["rewrite", "embed", "search", "rerank", "answer"]

@@ -15,14 +15,11 @@ from math import comb
 from pathlib import Path
 from statistics import median
 
+from app.budget import PRICES
 from app.evals.questions import Kind
 from app.evals.retrieval import QuestionScore, RetrievalScore
 from app.evals.runs import Result, Run, find_finished
 from app.settings import get_settings
-
-# Dollars per million tokens, from docs.voyageai.com/docs/pricing in December 2026. The
-# first 200 million are free. Local models cost nothing.
-EMBEDDING_PRICES = {"voyage-4-large": 0.12, "voyage-4": 0.06, "voyage-4-lite": 0.02}
 
 # The usual cut-off: results this uneven would come up by luck less than 1 time in 20.
 LUCK = 0.05
@@ -36,7 +33,7 @@ def share(marks: Sequence[bool]) -> str:
 
 def cost(run: Run) -> str:
     tokens = f"{run.embedding_tokens:,} embedding tokens"
-    price = EMBEDDING_PRICES.get(run.setup.embedding_model)
+    price = PRICES.get(run.setup.embedding_model)
     if price is None:
         return f"{tokens}, price unknown"
     return f"${run.embedding_tokens * price / 1_000_000:.5f} ({tokens})"

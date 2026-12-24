@@ -1,7 +1,8 @@
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import PositiveInt, SecretStr, ValidationError
+from pydantic import Field, PositiveInt, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -33,6 +34,9 @@ class Settings(BaseSettings):
     # low per-minute limit is never exceeded by a single request. Raise it once billing
     # is set up on Voyage, for faster ingestion of large documents.
     embedding_batch_tokens: PositiveInt = 6000
+
+    # Most that may be spent on Voyage in a day, at list prices. 0 stops all paid calls.
+    daily_spend_limit_usd: Decimal = Field(default=Decimal(1), ge=0, allow_inf_nan=False)
 
     # Names this API answers to: on this computer, and inside Docker for the web app.
     # Any other name is refused (see app/security.py).
