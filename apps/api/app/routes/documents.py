@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from starlette.datastructures import UploadFile
+from starlette.responses import FileResponse
 
 from app.db.models import Document, DocumentStatus, MessageCitation
 from app.db.session import SessionDep
@@ -204,3 +205,19 @@ async def delete_document(document_id: UUID, session: SessionDep) -> None:
         raise NOT_FOUND
     path = document_path(get_settings().uploads_dir, sha256)
     await asyncio.to_thread(path.unlink, missing_ok=True)
+
+
+@router.get(
+    "/{document_id}/file",
+    response_class=FileResponse,
+    responses={404: {"description": "No such document"}},
+)
+async def read_file(document_id: UUID, session: SessionDep) -> FileResponse:
+    """The original file, to open in the browser."""
+    document = await session.get(Document, document_id)
+    if document is None:
+        raise NOT_FOUND
+    path = document_path(get_settings().uploads_dir, document.sha256)
+    if not path.is_file():
+        raise HTTPException(404, "The uploaded file is missing")
+    return FileResponse(path, media_type="application/pdf")

@@ -1,13 +1,19 @@
+import logging
 from collections import defaultdict
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select, update
 
-from app.db.models import Conversation, Message, MessageCitation
+from app.db.models import Conversation, Document, Message, MessageCitation
 from app.db.session import SessionDep
+from app.ingestion.storage import document_path
+from app.pages import PageError, PageNotFoundError, draw_page
+from app.settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -130,3 +136,36 @@ async def give_feedback(message_id: UUID, feedback: Feedback, session: SessionDe
     await session.commit()
     if saved is None:
         raise HTTPException(404, "This answer doesn't exist any more")
+
+
+@router.get(
+    "/messages/{message_id}/citations/{number}/pages/{page}",
+    response_class=Response,
+    responses={
+        200: {"content": {"image/png": {}}, "description": "The page as an image"},
+        404: {"description": "No such source or page, or its document was deleted"},
+    },
+)
+async def show_cited_page(
+    message_id: UUID, number: int, page: int, session: SessionDep
+) -> Response:
+    """A page of a cited document, with the cited passage highlighted where it is on it."""
+    row = (
+        await session.execute(
+            select(MessageCitation.text, Document.sha256)
+            .join(Document, Document.id == MessageCitation.document_id)
+            .where(MessageCitation.message_id == message_id, MessageCitation.number == number)
+        )
+    ).one_or_none()
+    await session.commit()  # gives the connection back while the page is drawn
+    if row is None:
+        raise HTTPException(404, "This source isn't available any more")
+    path = document_path(get_settings().uploads_dir, row.sha256)
+    try:
+        image = await draw_page(path, page, row.text)
+    except PageNotFoundError:
+        raise HTTPException(404, "There is no such page") from None
+    except PageError as error:
+        logger.warning("Page %d of %s: %s", page, path.name, error)
+        raise HTTPException(500, "This page couldn't be shown") from None
+    return Response(image, media_type="image/png")
