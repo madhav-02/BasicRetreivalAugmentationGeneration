@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.budget import SpendingLimitError
 from app.db.models import Chunk, Document, DocumentStatus
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.evals.questions import (
@@ -163,5 +164,5 @@ async def _main() -> None:
 if __name__ == "__main__":
     try:
         asyncio.run(_main())
-    except (EmbeddingError, ModelError, QuestionsError) as error:
+    except (EmbeddingError, SpendingLimitError, ModelError, QuestionsError) as error:
         raise SystemExit(str(error)) from None

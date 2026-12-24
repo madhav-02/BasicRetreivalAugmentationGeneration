@@ -22,6 +22,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.budget import SpendingLimitError
 from app.conversations import (
     ConversationNotFoundError,
     load_history,
@@ -212,7 +213,7 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             except Exception as error:
                 trace.outcome = "failed"
                 # Other errors could mention anything, so only what kind it was is kept.
-                expected = isinstance(error, EmbeddingError | ModelError)
+                expected = isinstance(error, EmbeddingError | ModelError | SpendingLimitError)
                 trace.error = str(error) if expected else type(error).__name__
                 raise
             finally:
@@ -220,7 +221,7 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
     except ConversationNotFoundError:
         message_text = "This conversation was deleted. Start a new one."
         yield ServerSentEvent(event="error", data={"message": message_text})
-    except (EmbeddingError, ModelError) as error:
+    except (EmbeddingError, SpendingLimitError, ModelError) as error:
         # These messages are written for the user and never contain secrets.
         # Not in the log, though, where nothing a provider replied belongs.
         logger.warning("Question failed: %s", type(error).__name__)

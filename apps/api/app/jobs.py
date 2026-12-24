@@ -7,6 +7,7 @@ from uuid import UUID
 from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.budget import SpendingLimitError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.ingestion.pipeline import ingest_document, mark_failed
 from app.logs import request_context
@@ -74,7 +75,9 @@ async def _ingest(context: JobContext, document_id: str) -> None:
         )
         if not retrying:
             unexpected = "Indexing failed unexpectedly."
-            reason = str(error) if isinstance(error, EmbeddingError) else unexpected
+            reason = (
+                str(error) if isinstance(error, EmbeddingError | SpendingLimitError) else unexpected
+            )
             await mark_failed(engine, UUID(document_id), reason)
         raise
     finally:

@@ -14,6 +14,7 @@ from app.embeddings import (
     VoyageEmbedder,
 )
 from app.settings import Settings, get_settings
+from tests.test_budget import FakeBudget
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
@@ -68,6 +69,7 @@ def embed(
             "test-key",
             "voyage-4",
             batch_tokens,
+            FakeBudget(),
             transport=httpx2.MockTransport(fake.handle),
             sleep=fake.sleep,
         ) as embedder:

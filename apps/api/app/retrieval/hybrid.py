@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.budget import SpendingLimitError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.retrieval.keywords import search_keywords
 from app.retrieval.rerank import Reranker, RerankError, VoyageReranker
@@ -162,5 +163,5 @@ if __name__ == "__main__":
     # Try it: python -m app.retrieval.hybrid "How many days off do I get?"
     try:
         asyncio.run(_main(" ".join(sys.argv[1:])))
-    except (EmbeddingError, ValueError) as error:
+    except (EmbeddingError, SpendingLimitError, ValueError) as error:
         raise SystemExit(str(error)) from None

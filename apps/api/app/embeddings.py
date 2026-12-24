@@ -14,6 +14,7 @@ from typing import Literal, Protocol, Self
 
 import httpx2
 
+from app.budget import Budget, DailyBudget, SpendingLimitError
 from app.db.models import EMBEDDING_DIMENSIONS
 from app.ingestion.chunking import estimate_tokens
 from app.settings import get_settings
@@ -58,12 +59,14 @@ class VoyageEmbedder:
         api_key: str,
         model: str,
         batch_tokens: int,
+        budget: Budget,
         *,
         transport: httpx2.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.model = model
         self._batch_tokens = batch_tokens
+        self._budget = budget
         self._sleep = sleep
         self._client = httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"},
@@ -80,6 +83,7 @@ class VoyageEmbedder:
             settings.voyage_api_key.get_secret_value(),
             settings.embedding_model,
             settings.embedding_batch_tokens,
+            DailyBudget.from_settings(),
         )
 
     async def __aenter__(self) -> Self:
@@ -96,6 +100,10 @@ class VoyageEmbedder:
     async def embed(self, texts: Sequence[str], input_type: InputType) -> Embeddings:
         """Embeds texts in order. `input_type` tells the model whether each text is a passage
         to be found or a question to search with, which improves matching."""
+        # All of it must fit in the budget, or a long document would be paid for in part,
+        # fail, and start again from nothing.
+        if texts:
+            await self._budget.check(self.model, sum(estimate_tokens(t) for t in texts))
         vectors: list[list[float]] = []
         tokens = 0
         for batch in self._batches(texts):
@@ -129,18 +137,23 @@ class VoyageEmbedder:
             # Fail rather than quietly embed only the start of a text that is too long.
             "truncation": False,
         }
+        estimate = sum(estimate_tokens(t) for t in texts)
         for attempt in range(1, MAX_ATTEMPTS + 1):
             last_try = attempt == MAX_ATTEMPTS
             try:
-                response = await self._client.post(VOYAGE_URL, json=body)
+                async with self._budget.spend(self.model, estimate) as charge:
+                    response = await self._client.post(VOYAGE_URL, json=body)
+                    if response.status_code == 200:
+                        result = self._parse(response, len(texts))
+                        charge.tokens = result.tokens
+                        return result
+                    charge.tokens = 0  # only answers are charged for
             except httpx2.TransportError as error:
                 if last_try:
                     raise EmbeddingError(
                         f"Could not reach Voyage: {type(error).__name__}"
                     ) from None
             else:
-                if response.status_code == 200:
-                    return self._parse(response, len(texts))
                 if response.status_code not in RETRY_STATUSES or last_try:
                     raise EmbeddingError(_describe(response))
             await self._sleep(_wait_seconds(attempt))
@@ -195,5 +208,5 @@ if __name__ == "__main__":
     # Try it: python -m app.embeddings "How many days off do I get?"
     try:
         asyncio.run(_main(sys.argv[1:] or ["hello"]))
-    except EmbeddingError as error:
+    except (EmbeddingError, SpendingLimitError) as error:
         raise SystemExit(str(error)) from None

@@ -7,6 +7,7 @@ import pytest
 
 from app.retrieval.rerank import RerankError, VoyageReranker
 from app.retrieval.search import Hit
+from tests.test_budget import FakeBudget
 from tests.test_hybrid import hits
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -22,7 +23,9 @@ def reply(*scores: float) -> httpx2.Response:
 def rerank(handler: Handler, passages: list[Hit]) -> list[Hit]:
     async def run() -> list[Hit]:
         transport = httpx2.MockTransport(handler)
-        async with VoyageReranker("secret-key", "rerank-3", transport=transport) as reranker:
+        async with VoyageReranker(
+            "secret-key", "rerank-3", FakeBudget(), transport=transport
+        ) as reranker:
             return (await reranker.rerank("How much?", passages)).hits
 
     return asyncio.run(run())
@@ -88,7 +91,7 @@ def test_only_a_patient_reranker_waits_for_its_turn() -> None:
         replies = [httpx2.Response(429), httpx2.Response(429), reply(0.1, 0.9)]
         transport = httpx2.MockTransport(lambda request: replies.pop(0))
         async with VoyageReranker(
-            "key", "rerank-3", patient=patient, transport=transport, sleep=sleep
+            "key", "rerank-3", FakeBudget(), patient=patient, transport=transport, sleep=sleep
         ) as reranker:
             return (await reranker.rerank("How much?", hits("ab"))).hits
 

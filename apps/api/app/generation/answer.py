@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.budget import SpendingLimitError
 from app.embeddings import EmbeddingError, VoyageEmbedder
 from app.generation.citations import MARKER, Citation, CitationStream
 from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, TextDelta
@@ -170,5 +171,5 @@ if __name__ == "__main__":
     # Try it: python -m app.generation.answer "How many days off do I get?"
     try:
         asyncio.run(_main(" ".join(sys.argv[1:])))
-    except (EmbeddingError, ModelError, ValueError) as error:
+    except (EmbeddingError, SpendingLimitError, ModelError, ValueError) as error:
         raise SystemExit(str(error)) from None

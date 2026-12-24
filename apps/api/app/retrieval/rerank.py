@@ -13,6 +13,8 @@ from typing import Protocol, Self
 
 import httpx2
 
+from app.budget import Budget, DailyBudget, SpendingLimitError
+from app.ingestion.chunking import estimate_tokens
 from app.retrieval.search import Hit
 from app.settings import get_settings
 
@@ -53,12 +55,15 @@ class VoyageReranker:
         self,
         api_key: str,
         model: str,
+        budget: Budget,
         *,
         patient: bool = False,
         transport: httpx2.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.model = model
+        self._budget = budget
+        self._patient = patient
         self._attempts = PATIENT_ATTEMPTS if patient else 1
         self._sleep = sleep
         self._client = httpx2.AsyncClient(
@@ -71,7 +76,10 @@ class VoyageReranker:
         if settings.voyage_api_key is None:
             raise RerankError("VOYAGE_API_KEY is not set. Add it to .env.")
         return cls(
-            settings.voyage_api_key.get_secret_value(), settings.rerank_model, patient=patient
+            settings.voyage_api_key.get_secret_value(),
+            settings.rerank_model,
+            DailyBudget.from_settings(),
+            patient=patient,
         )
 
     async def __aenter__(self) -> Self:
@@ -89,22 +97,38 @@ class VoyageReranker:
         """All of `hits`, best first. Each `score` becomes the reranker's, from 0 to 1."""
         if not hits:
             return Ranking([], 0)
+        documents = [_text_to_rank(hit) for hit in hits]
+        # The question is read again with every passage, and charged for each time.
+        estimate = sum(estimate_tokens(d) for d in documents)
+        estimate += estimate_tokens(question) * len(documents)
         body = {
             "query": question,
-            "documents": [_text_to_rank(hit) for hit in hits],
+            "documents": documents,
             "model": self.model,
         }
         for attempt in range(1, self._attempts + 1):
             try:
-                response = await self._client.post(VOYAGE_URL, json=body)
+                async with self._budget.spend(self.model, estimate) as charge:
+                    response = await self._client.post(VOYAGE_URL, json=body)
+                    if response.status_code == 200:
+                        ranking = self._parse(response, hits)
+                        charge.tokens = ranking.tokens
+                        return ranking
+                    charge.tokens = 0  # only answers are charged for
+            except SpendingLimitError as error:
+                if self._patient:
+                    raise  # scores without reranking would be wrong, so stop instead
+                raise RerankError(str(error)) from None
             except httpx2.TransportError as error:
                 raise RerankError(f"Could not reach Voyage: {type(error).__name__}") from None
             if response.status_code != 429 or attempt == self._attempts:
                 break
             await self._sleep(PATIENT_WAIT_SECONDS)
-        if response.status_code != 200:
-            # Not the reply's text, which could repeat what was in the documents.
-            raise RerankError(f"Voyage refused to rerank (HTTP {response.status_code})")
+        # Not the reply's text, which could repeat what was in the documents.
+        raise RerankError(f"Voyage refused to rerank (HTTP {response.status_code})")
+
+    @staticmethod
+    def _parse(response: httpx2.Response, hits: Sequence[Hit]) -> Ranking:
         try:
             payload = response.json()
             scores = {

@@ -18,6 +18,7 @@ from sqlalchemy import func, literal, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.budget import SpendingLimitError
 from app.db.models import Chunk, Document, DocumentStatus
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.evals.judge import JUDGE_VERSION, judge_answer, judge_model
@@ -185,7 +186,7 @@ async def _main() -> None:
 if __name__ == "__main__":
     try:
         asyncio.run(_main())
-    except (EmbeddingError, ModelError, QuestionsError) as error:
+    except (EmbeddingError, SpendingLimitError, ModelError, QuestionsError) as error:
         raise SystemExit(f"\n{error}") from None
     except KeyboardInterrupt:
         raise SystemExit("\nStopped. Run it again to continue from here.") from None
