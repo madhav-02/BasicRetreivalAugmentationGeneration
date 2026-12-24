@@ -11,6 +11,7 @@ import { Feedback } from "@/components/feedback";
 import { ask, type Citation, pageLabel } from "@/lib/ask";
 import { readConversation } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
+import { AnswerText } from "@/lib/markdown";
 
 const MAX_QUESTION_LENGTH = 2000; // the API's limit
 
@@ -53,11 +54,7 @@ function ExchangeView({ exchange }: { exchange: Exchange }) {
         {question}
       </h2>
       <div aria-live="polite" className="flex flex-col gap-3">
-        {text !== "" && (
-          <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
-            {text}
-          </p>
-        )}
+        {text !== "" && <AnswerText text={text} />}
         {state === "writing" && text === "" && (
           <p className="text-sm text-neutral-600 dark:text-neutral-400">
             Searching your documents…
