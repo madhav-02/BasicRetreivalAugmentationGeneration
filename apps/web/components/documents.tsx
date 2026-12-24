@@ -3,10 +3,12 @@
 import { type ChangeEvent, useEffect, useState } from "react";
 import {
   type Document,
+  deleteDocument,
   type DocumentStatus,
   formatSize,
   isIndexing,
   listDocuments,
+  retryDocument,
   uploadDocument,
 } from "@/lib/documents";
 import { messageOf } from "@/lib/errors";
@@ -55,9 +57,36 @@ function useDocuments() {
   return { documents, error, reload: () => setVersion((v) => v + 1) };
 }
 
-function DocumentRow({ document }: { document: Document }) {
+const small =
+  "rounded px-1.5 py-0.5 text-sm hover:bg-neutral-200 disabled:opacity-60 dark:hover:bg-neutral-800";
+
+function DocumentRow({
+  document,
+  onChanged,
+}: {
+  document: Document;
+  onChanged: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { label, dot } = STATUS[document.status];
   const pages = document.page_count;
+
+  async function run(action: (id: string) => Promise<void>) {
+    setWorking(true);
+    setError(null);
+    try {
+      await action(document.id);
+      onChanged();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setWorking(false);
+      setConfirming(false);
+    }
+  }
+
   return (
     <li className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0">
@@ -73,11 +102,67 @@ function DocumentRow({ document }: { document: Document }) {
             {document.error}
           </p>
         )}
+        {confirming && (
+          <p className="text-sm">
+            Delete this file and everything indexed from it?
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {error}
+          </p>
+        )}
       </div>
-      <p className="flex shrink-0 items-center gap-2 text-sm">
-        <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
-        {label}
-      </p>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <p className="flex items-center gap-2 text-sm">
+          <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
+          {label}
+        </p>
+        <div className="flex gap-1">
+          {confirming ? (
+            <>
+              <button
+                type="button"
+                disabled={working}
+                onClick={() => run(deleteDocument)}
+                className={`${small} text-red-700 dark:text-red-400`}
+              >
+                Delete
+              </button>
+              <button
+                type="button"
+                disabled={working}
+                onClick={() => setConfirming(false)}
+                className={small}
+              >
+                Keep
+              </button>
+            </>
+          ) : (
+            <>
+              {document.status === "failed" && (
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={() => run(retryDocument)}
+                  className={small}
+                >
+                  Try again
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={working}
+                onClick={() => setConfirming(true)}
+                aria-label={`Delete ${document.filename}`}
+                className={small}
+              >
+                ×
+              </button>
+            </>
+          )}
+        </div>
+      </div>
     </li>
   );
 }
@@ -142,7 +227,11 @@ export function Documents() {
       ) : (
         <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
           {documents.map((document) => (
-            <DocumentRow key={document.id} document={document} />
+            <DocumentRow
+              key={document.id}
+              document={document}
+              onChanged={reload}
+            />
           ))}
         </ul>
       )}

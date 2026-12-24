@@ -13,10 +13,14 @@ export type Document = {
   page_count: number | null;
 };
 
-async function request(init: RequestInit, fallback: string): Promise<Response> {
+async function request(
+  init: RequestInit,
+  fallback: string,
+  path = "",
+): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch("/api/documents", init);
+    response = await fetch(`/api/documents${path}`, init);
   } catch {
     throw new Error("Can't reach the app");
   }
@@ -33,6 +37,17 @@ export async function uploadDocument(file: File): Promise<void> {
   const body = new FormData();
   body.append("file", file);
   await request({ method: "POST", body }, "Couldn't upload this file");
+}
+
+export async function deleteDocument(id: string): Promise<void> {
+  const path = `/${encodeURIComponent(id)}`;
+  await request({ method: "DELETE" }, "Couldn't delete this document", path);
+}
+
+/** Indexes a document that failed again. */
+export async function retryDocument(id: string): Promise<void> {
+  const path = `/${encodeURIComponent(id)}/retry`;
+  await request({ method: "POST" }, "Couldn't try this document again", path);
 }
 
 export function isIndexing(document: Document): boolean {
