@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # Turns text into embeddings. Only needed by code that embeds; the rest runs without it.
     voyage_api_key: SecretStr | None = None
     embedding_model: str = "voyage-4"
+    # Sorts the passages that search finds, with the same key (see app/retrieval/rerank.py).
+    rerank_model: str = "rerank-3"
     # Most estimated tokens sent in one embedding request. Kept small so a new account's
     # low per-minute limit is never exceeded by a single request. Raise it once billing
     # is set up on Voyage, for faster ingestion of large documents.
