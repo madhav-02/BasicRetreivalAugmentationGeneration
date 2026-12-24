@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Feedback } from "@/components/feedback";
 import { ask, type Citation, pageLabel } from "@/lib/ask";
 import { readConversation } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
@@ -15,11 +16,14 @@ const MAX_QUESTION_LENGTH = 2000; // the API's limit
 
 type Exchange = {
   key: string;
+  messageId: string | null;
   question: string;
   text: string;
   citations: Citation[];
   state: "writing" | "done" | "unfinished";
   error: string | null;
+  helpful: boolean | null;
+  note: string;
 };
 
 function Sources({ citations }: { citations: Citation[] }) {
@@ -71,6 +75,13 @@ function ExchangeView({ exchange }: { exchange: Exchange }) {
         )}
         {citations.length > 0 && <Sources citations={citations} />}
       </div>
+      {state === "done" && exchange.messageId !== null && (
+        <Feedback
+          messageId={exchange.messageId}
+          initialHelpful={exchange.helpful}
+          initialNote={exchange.note}
+        />
+      )}
     </article>
   );
 }
@@ -110,11 +121,14 @@ export function Chat({
         setExchanges(
           messages.map((message) => ({
             key: message.id,
+            messageId: message.id,
             question: message.question,
             text: message.answer ?? "",
             citations: message.citations,
             state: message.answer === null ? "unfinished" : "done",
             error: null,
+            helpful: message.helpful,
+            note: message.feedback_note ?? "",
           })),
         );
       })
@@ -153,11 +167,14 @@ export function Chat({
       ...all,
       {
         key,
+        messageId: null,
         question: asked,
         text: "",
         citations: [],
         state: "writing",
         error: null,
+        helpful: null,
+        note: "",
       },
     ]);
     try {
@@ -170,6 +187,7 @@ export function Chat({
       for await (const part of parts) {
         if (part.type === "saved") {
           conversation.current = part.conversationId;
+          update(() => ({ messageId: part.messageId }));
           onSaved(part.conversationId);
         } else if (part.type === "text") {
           update((current) => ({ text: current.text + part.text }));

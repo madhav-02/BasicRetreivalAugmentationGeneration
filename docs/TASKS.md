@@ -74,7 +74,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 - [ ] **4.7 Passage highlight.** Highlight the cited text, or just show the page if no match is found. *Check:* both cases work.
 - [ ] **4.8 Word, Markdown and text files. [$]** Cite by heading where there are no pages. *Check:* one file of each type works end to end.
 - [ ] **4.9 OCR. [$]** Detect and process scanned PDFs. *Check:* a scan becomes searchable.
-- [ ] **4.10 Feedback.** Thumbs up/down with an optional note. *Check:* feedback is stored against the answer.
+- [x] **4.10 Feedback.** Thumbs up/down with an optional note. *Check:* feedback is stored against the answer.
 
 ## Phase 5: Hardening
 

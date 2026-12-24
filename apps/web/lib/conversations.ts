@@ -12,6 +12,9 @@ export type Message = {
   answer: string | null;
   found: boolean | null;
   citations: Citation[];
+  /** Your thumbs up or down, and why. Null until you give one. */
+  helpful: boolean | null;
+  feedback_note: string | null;
 };
 
 async function request(path: string, method: string, fallback: string) {
@@ -39,4 +42,28 @@ export async function readConversation(id: string): Promise<Message[]> {
 export async function deleteConversation(id: string): Promise<void> {
   const path = `/${encodeURIComponent(id)}`;
   await request(path, "DELETE", "Couldn't delete this chat");
+}
+
+/** Replaces any feedback given on this answer before. */
+export async function giveFeedback(
+  messageId: string,
+  helpful: boolean | null,
+  note: string,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/messages/${encodeURIComponent(messageId)}/feedback`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ helpful, note }),
+      },
+    );
+  } catch {
+    throw new Error("Can't reach the app");
+  }
+  if (!response.ok) {
+    throw await failure(response, "Couldn't save your feedback");
+  }
 }
