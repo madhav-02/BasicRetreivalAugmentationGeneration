@@ -104,3 +104,37 @@ def test_watching_reports_failure_and_keeps_trying(data: Path) -> None:
     )
     assert out.count("The backup failed") > 1
     assert out.endswith("failed\n")
+
+
+def test_only_the_oldest_backups_are_deleted(data: Path) -> None:
+    kept = ["photos", "2026-12-01-old-notes", "2025-01-01-0000001"]  # not made by the script
+    old = [f"2026-12-{day:02}-030000" for day in range(10, 14)]
+    for name in [*kept, *old, ".unfinished-2026-12-13-030000-aB3d", ".unfinished-mine"]:
+        (data / "backups" / name).mkdir()
+        (data / "backups" / name / "file").write_text("x")
+    run(data, "export BACKUPS_KEPT=3; NOW='2026-12-14 03:00' backup")
+    assert names(data) == sorted([*kept, *old[2:], "2026-12-14-030000"])
+    left = {p.name for p in (data / "backups").iterdir() if p.name.startswith(".")}
+    assert left == {".lock", ".unfinished-mine"}
+    assert (data / "uploads" / "abc.pdf").read_text() == "a document"
+
+
+def test_a_shared_document_survives_the_deletion_of_an_older_backup(data: Path) -> None:
+    run(data, "export BACKUPS_KEPT=1; backup; sleep 1; backup")
+    [name] = names(data)
+    assert (data / "backups" / name / "uploads" / "abc.pdf").read_text() == "a document"
+
+
+def test_nothing_is_deleted_when_the_new_backup_fails(data: Path) -> None:
+    old = [f"2026-12-{day:02}-030000" for day in range(10, 14)]
+    for name in old:
+        (data / "backups" / name).mkdir()
+    run(data, "export BACKUPS_KEPT=1; backup", fail="pg_dump")
+    assert names(data) == old
+
+
+@pytest.mark.parametrize("kept", ["0", "-1", "many"])
+def test_a_wrong_setting_deletes_nothing(data: Path, kept: str) -> None:
+    (data / "backups" / "2026-12-10-030000").mkdir()
+    assert "stopped" in run(data, f"BACKUPS_KEPT={kept} bash /backup.sh || echo stopped")
+    assert names(data) == ["2026-12-10-030000"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies the database and your files into data/backups.
+# Copies the database and your files into data/backups, and deletes the oldest copies.
 #
 #   backup.sh          make a backup now
 #   backup.sh watch    make one every night, for as long as this runs
@@ -20,8 +20,14 @@ HOUR=03:00
 CHECK_SECONDS=${CHECK_SECONDS:-300}
 STATUS=/tmp/backup-status # read by the container's health check
 
-# Only folders with this kind of name count as backups.
-NAME='????-??-??-??????'
+# Only folders with this kind of name count as backups, and are ever deleted.
+NAME='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]'
+
+KEEP=${BACKUPS_KEPT:-7}
+if ! [[ $KEEP =~ ^[1-9][0-9]*$ ]]; then
+	echo "BACKUPS_KEPT must be a whole number from 1, not '$KEEP'" >&2
+	exit 1
+fi
 
 log() { echo "$(date '+%b %d %H:%M:%S') backup  $*"; }
 
@@ -69,7 +75,20 @@ backup() (
 	size=$(du -sh "$BACKUPS/$name" | cut -f1)
 	count=$(find "$BACKUPS/$name/uploads" -type f | wc -l)
 	log "Saved $name ($size, $count documents)"
+	delete_old
 )
+
+# Runs only after a new backup is safe, and while no other backup is being made.
+delete_old() {
+	local old
+	# Left behind by a backup that was interrupted.
+	find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name ".unfinished-$NAME-????" \
+		-exec rm -rf -- {} +
+	backups | head -n "-$KEEP" | while read -r old; do
+		rm -rf -- "${BACKUPS:?}/${old##*/}"
+		log "Deleted ${old##*/}, keeping the newest $KEEP"
+	done
+}
 
 # True if there has been no backup since the last time it was 3 in the morning. That way a
 # computer that was asleep or off then makes it as soon as it is back.
