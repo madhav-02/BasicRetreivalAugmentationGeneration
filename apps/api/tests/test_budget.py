@@ -205,7 +205,7 @@ def no_money(monkeypatch: pytest.MonkeyPatch) -> None:
 
     from app.routes import ask
 
-    monkeypatch.setattr(ask, "make_embedder", make)
+    monkeypatch.setattr(ask, "make_embedder", lambda on_wait: make())
     monkeypatch.setattr(jobs, "make_embedder", make)
 
 

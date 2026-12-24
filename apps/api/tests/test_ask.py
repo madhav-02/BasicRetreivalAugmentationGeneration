@@ -53,7 +53,7 @@ def use(monkeypatch: pytest.MonkeyPatch) -> Use:
 
     def setup(embedder: QuestionEmbedder | Exception, model: ScriptedModel) -> ScriptedModel:
         @asynccontextmanager
-        async def make_embedder() -> AsyncIterator[QuestionEmbedder]:
+        async def make_embedder(on_wait: Callable[[str], None]) -> AsyncIterator[QuestionEmbedder]:
             if isinstance(embedder, Exception):
                 raise embedder
             yield embedder
@@ -87,6 +87,8 @@ def post(client: TestClient, question: str) -> tuple[int, str, list[Event]]:
     # Every question is saved before anything else, which test_conversations.py checks.
     if events and events[0][0] == "saved":
         events = events[1:]
+    # Nor is what is shown while waiting, which has its own tests.
+    events = [e for e in events if e[0] != "status"]
     return response.status_code, response.headers.get("content-type", ""), events
 
 

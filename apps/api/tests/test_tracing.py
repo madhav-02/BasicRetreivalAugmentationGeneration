@@ -128,7 +128,8 @@ def test_a_stopped_answer_is_traced(use: Use) -> None:
         try:
             events = ask_route.ask(ask_route.Question(question="Taxis?"), request)
             saved = await anext(events)
-            assert (await anext(events)).event == "text"
+            while (await anext(events)).event != "text":
+                pass
             await events.aclose()  # type: ignore[attr-defined]
             return str(saved.data.message_id)
         finally:

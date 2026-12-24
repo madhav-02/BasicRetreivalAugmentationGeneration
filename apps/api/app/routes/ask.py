@@ -5,14 +5,16 @@ as a full question using what was said before.
 
 The browser receives, in order:
 - one `saved` event with the ids of the conversation and the message;
+- `status` events with a `message`, when there is something to say before the answer starts;
 - `text` events, each with the next piece of the answer, citations already renumbered;
 - one `done` event with the finished answer, its citations and token counts. Its text
   replaces the pieces shown so far;
 - or, if something goes wrong at any point, one `error` event, and the stream ends.
 """
 
+import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, aclosing
 from uuid import UUID
 
@@ -55,6 +57,9 @@ MAX_QUESTION_LENGTH = 2000
 TRACE_TIMEOUT_SECONDS = 5
 
 
+READING_NOTICE = "Reading what was found…"
+
+
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     conversation_id: UUID | None = None  # leave out to start a new one
@@ -83,9 +88,9 @@ class AnswerOut(BaseModel):
     output_tokens: int
 
 
-def make_embedder() -> AbstractAsyncContextManager[Embedder]:
+def make_embedder(on_wait: Callable[[str], None]) -> AbstractAsyncContextManager[Embedder]:
     """Replaced in tests, so they never call Voyage."""
-    return VoyageEmbedder.from_settings()
+    return VoyageEmbedder.from_settings(patient=False, on_wait=on_wait)
 
 
 def make_reranker() -> AbstractAsyncContextManager[Reranker]:
@@ -121,6 +126,26 @@ async def _timed_answer(
             yield event
 
 
+async def _notices_during(
+    work: asyncio.Task[list[Hit]], notices: asyncio.Queue[str]
+) -> AsyncGenerator[str]:
+    """Passes notices on as they come, until the work is done. Stopping early stops the work."""
+    try:
+        while not work.done():
+            notice = asyncio.create_task(notices.get())
+            await asyncio.wait({work, notice}, return_when=asyncio.FIRST_COMPLETED)
+            if notice.done():
+                yield notice.result()
+            else:
+                notice.cancel()
+    finally:
+        if not work.done():
+            work.cancel()
+            # It uses the database session, which must be free again before anything else.
+            with anyio.CancelScope(shield=True):
+                await asyncio.wait({work})
+
+
 async def _save_trace(session: AsyncSession, message_id: UUID, trace: Trace) -> None:
     """Never fails: an answer is worth more than the record of how it was made."""
     logger.info(
@@ -145,9 +170,10 @@ async def _save_trace(session: AsyncSession, message_id: UUID, trace: Trace) -> 
     responses={200: {"description": "Server-sent events: saved, text, then done or error"}},
 )
 async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent]:
+    notices: asyncio.Queue[str] = asyncio.Queue()
     try:
         async with (
-            make_embedder() as embedder,
+            make_embedder(notices.put_nowait) as embedder,
             make_reranker() as reranker,
             make_model() as model,
             make_rewriter() as rewriter,
@@ -170,15 +196,23 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             try:
                 question = await standalone_question(rewriter, body.question, history, trace)
                 trace.question = question
-                passages = await search_question(
-                    session,
-                    embedder,
-                    question,
-                    reranker=reranker,
-                    documents=body.document_ids,
-                    trace=trace,
+                search = asyncio.create_task(
+                    search_question(
+                        session,
+                        embedder,
+                        question,
+                        reranker=reranker,
+                        documents=body.document_ids,
+                        trace=trace,
+                    )
                 )
+                async with aclosing(_notices_during(search, notices)) as waiting:
+                    async for notice in waiting:
+                        yield ServerSentEvent(event="status", data={"message": notice})
+                passages = await search
                 trace.given(passages)
+                if passages:
+                    yield ServerSentEvent(event="status", data={"message": READING_NOTICE})
                 # Gives the database connection back while the model writes, which is slow.
                 await session.commit()
                 # Closed right away when you stop it, so the trace is complete when it is saved.
