@@ -15,6 +15,7 @@ from app.settings import get_settings
 
 if TYPE_CHECKING:
     # Loading Docling takes seconds, so it is imported only when a file is read.
+    from docling.datamodel.pipeline_options import RapidOcrOptions
     from docling.document_converter import DocumentConverter
     from docling_core.types.doc import DoclingDocument
 
@@ -47,7 +48,7 @@ class ParsedDocument:
 
     @property
     def pages_without_text(self) -> list[int]:
-        """Pages that gave no text: blank, or scanned images."""
+        """Pages that gave no text: blank, or pictures with nothing readable on them."""
         covered = {
             page
             for b in self.blocks
@@ -57,13 +58,31 @@ class ParsedDocument:
         return [p for p in range(1, (self.page_count or 0) + 1) if p not in covered]
 
 
+def _ocr_options() -> "RapidOcrOptions":
+    """Text recognition for scans. Only pictures and areas without text of their own are read
+    this way, so ordinary pages keep the exact text the PDF has."""
+    import rapidocr
+    from docling.datamodel.pipeline_options import RapidOcrOptions
+
+    # The models come inside the package. Naming them stops Docling looking for a download.
+    models = Path(rapidocr.__file__).parent / "models"
+    return RapidOcrOptions(
+        det_model_path=str(models / "PP-OCRv6_det_small.onnx"),
+        cls_model_path=str(models / "ch_ppocr_mobile_v2.0_cls_mobile.onnx"),
+        rec_model_path=str(models / "PP-OCRv6_rec_small.onnx"),
+        detect_orientation=True,  # pages that were scanned sideways
+    )
+
+
 @lru_cache
 def _converter() -> "DocumentConverter":
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
-    options = PdfPipelineOptions(do_ocr=False, artifacts_path=get_settings().docling_models_dir)
+    options = PdfPipelineOptions(
+        do_ocr=True, ocr_options=_ocr_options(), artifacts_path=get_settings().docling_models_dir
+    )
     options.heading_hierarchy_options.enabled = True
     return DocumentConverter(
         allowed_formats=[InputFormat.PDF, InputFormat.DOCX],
@@ -95,7 +114,9 @@ def parse_pdf(path: Path) -> ParsedDocument:
     document = _convert(path, "PDF")
     parsed = ParsedDocument(page_count=len(document.pages), blocks=tuple(_blocks(document)))
     if not parsed.blocks:
-        raise ParsingError("No text found. Scanned PDFs are not supported yet")
+        raise ParsingError(
+            "No text found. If this is a scan, it may be too faint or blurred to read"
+        )
     if parsed.pages_without_text:
         logger.warning("No text on pages %s", parsed.pages_without_text)
     return parsed

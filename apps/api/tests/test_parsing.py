@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pypdfium2
 import pytest
 from docling_core.types.doc import BoundingBox, DocItemLabel, DoclingDocument, ProvenanceItem
 from fpdf import FPDF
@@ -45,7 +46,24 @@ def test_pages_without_text_are_reported(parsed: ParsedDocument) -> None:
     assert parsed.pages_without_text == [3]
 
 
-def test_scan_without_text_is_explained(tmp_path: Path) -> None:
+def scan_of(source: Path, target: Path, rotation: int = 0) -> None:
+    """The pages of `source` as pictures, which is all a scanner gives."""
+    with pypdfium2.PdfDocument(source) as pdf:
+        pages = [
+            page.render(scale=200 / 72, rotation=rotation, grayscale=True).to_pil() for page in pdf
+        ]
+    pages[0].save(target, "PDF", save_all=True, append_images=pages[1:], resolution=200)
+
+
+@pytest.mark.parametrize("rotation", [0, 90])
+def test_scan_is_read(tmp_path: Path, rotation: int) -> None:
+    scan_of(HANDBOOK, tmp_path / "scan.pdf", rotation)
+    parsed = parse_pdf(tmp_path / "scan.pdf")
+    assert any("25 days" in b.text and b.page_start == 1 for b in parsed.blocks)
+    assert any("EX-204" in b.text and b.page_start == 2 for b in parsed.blocks)
+
+
+def test_page_without_anything_to_read_is_explained(tmp_path: Path) -> None:
     pdf = FPDF()
     pdf.add_page()
     pdf.rect(20, 20, 100, 100, style="F")
