@@ -38,7 +38,8 @@ from app.evals.runs import (
 from app.generation.answer import PROMPT_VERSION, Answer, AnswerDone, stream_answer
 from app.generation.llm import ChatModel, ModelError, OllamaModel
 from app.generation.rewrite import rewrite_model, standalone_question
-from app.retrieval.hybrid import search_both
+from app.retrieval.hybrid import find_passages
+from app.retrieval.rerank import Reranker, VoyageReranker
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
 
@@ -87,6 +88,7 @@ async def score_questions(
     questions: Sequence[Question],
     run: Run,
     progress: Callable[[int], None] = lambda done: None,
+    reranker: Reranker | None = None,
 ) -> None:
     """Adds a result to `run` for every question that doesn't have one yet."""
     done = {r.question.id for r in run.results}
@@ -99,7 +101,9 @@ async def score_questions(
     run.add_embedding_tokens(embedded.tokens)
     for question, text, vector in zip(waiting, asked, embedded.vectors, strict=True):
         start = time.monotonic()
-        passages = await search_both(session, text, vector, embedder.model, DEFAULT_LIMIT)
+        passages = await find_passages(
+            session, text, vector, embedder.model, DEFAULT_LIMIT, reranker
+        )
         search_seconds = time.monotonic() - start
         answer, first_text_seconds, answer_seconds = await _timed_answer(model, text, passages)
         run.add_result(
@@ -144,6 +148,7 @@ async def _main() -> None:
     try:
         async with (
             VoyageEmbedder.from_settings() as embedder,
+            VoyageReranker.from_settings(patient=True) as reranker,
             OllamaModel.from_settings() as model,
             rewrite_model() as rewriter,
             judge_model() as judge,
@@ -164,6 +169,7 @@ async def _main() -> None:
                 questions,
                 run,
                 lambda done: print(f"\r{done}/{len(questions)}", end="", flush=True),
+                reranker,
             )
     finally:
         await engine.dispose()

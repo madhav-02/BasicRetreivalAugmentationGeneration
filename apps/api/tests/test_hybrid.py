@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.embeddings import Embeddings, InputType
 from app.retrieval.hybrid import fuse, search_question
+from app.retrieval.rerank import RerankError
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
 from tests.test_keywords import CODES, add
@@ -131,3 +132,34 @@ def test_only_the_chosen_documents_are_searched(library: dict[str, UUID]) -> Non
     assert asyncio.run(run("policy.pdf")) == {"policy.pdf"}
     assert asyncio.run(run("policy.pdf", "handbook.pdf")) == {"policy.pdf", "handbook.pdf"}
     assert asyncio.run(run("draft.pdf")) == set()  # chosen, but not ready
+
+
+class Reversing:
+    """A reranker that turns the order around, or fails."""
+
+    def __init__(self, fails: bool = False) -> None:
+        self.fails = fails
+
+    async def rerank(self, question: str, hits: Sequence[Hit]) -> list[Hit]:
+        if self.fails:
+            raise RerankError("Voyage refused to rerank (HTTP 429)")
+        return list(reversed(hits))
+
+
+@pytest.mark.usefixtures("library")
+def test_reranking_decides_the_order_and_a_failure_keeps_the_merged_one() -> None:
+    async def run(reranker: Reversing | None) -> list[str]:
+        engine = create_async_engine(get_settings().database_url)
+        try:
+            async with AsyncSession(engine) as session:
+                embedder = QuestionEmbedder(LEAVE)
+                found = await search_question(session, embedder, "taxis", 2, reranker)
+                return [h.text for h in found]
+        finally:
+            await engine.dispose()
+
+    merged = asyncio.run(run(None))
+    assert len(merged) == 2
+    # Taken from further down than the 2 asked for, so more than those were reranked.
+    assert asyncio.run(run(Reversing()))[0] not in merged
+    assert asyncio.run(run(Reversing(fails=True))) == merged

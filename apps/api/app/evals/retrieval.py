@@ -32,7 +32,8 @@ from app.evals.questions import (
 )
 from app.generation.llm import ChatModel, ModelError
 from app.generation.rewrite import rewrite_model, standalone_question
-from app.retrieval.hybrid import search_both
+from app.retrieval.hybrid import find_passages
+from app.retrieval.rerank import Reranker, VoyageReranker
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
 
@@ -83,6 +84,7 @@ async def score_retrieval(
     rewriter: ChatModel,
     questions: Sequence[Question],
     limit: int = DEFAULT_LIMIT,
+    reranker: Reranker | None = None,
 ) -> RetrievalScore:
     """Searches for every question that has an answer. The others have nothing to find."""
     answerable = [q for q in questions if q.kind is not Kind.UNANSWERABLE]
@@ -105,7 +107,7 @@ async def score_retrieval(
 
     scores = []
     for question, text, vector in zip(answerable, asked, embedded.vectors, strict=True):
-        hits = await search_both(session, text, vector, embedder.model, limit)
+        hits = await find_passages(session, text, vector, embedder.model, limit, reranker)
         scores.append(
             QuestionScore(
                 question=question,
@@ -148,10 +150,12 @@ async def _main() -> None:
     try:
         async with (
             VoyageEmbedder.from_settings() as embedder,
+            VoyageReranker.from_settings(patient=True) as reranker,
             rewrite_model() as rewriter,
             AsyncSession(engine) as session,
         ):
-            print(report(await score_retrieval(session, embedder, rewriter, questions)))
+            score = await score_retrieval(session, embedder, rewriter, questions, reranker=reranker)
+            print(report(score))
     finally:
         await engine.dispose()
 

@@ -16,6 +16,7 @@ from app.embeddings import EmbeddingError, VoyageEmbedder
 from app.generation.citations import MARKER, Citation, CitationStream
 from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, TextDelta
 from app.retrieval.hybrid import search_question
+from app.retrieval.rerank import VoyageReranker
 from app.retrieval.search import Hit
 from app.settings import get_settings
 
@@ -146,10 +147,11 @@ async def _main(question: str) -> None:
     try:
         async with (
             VoyageEmbedder.from_settings() as embedder,
+            VoyageReranker.from_settings() as reranker,
             OllamaModel.from_settings() as model,
             AsyncSession(engine) as session,
         ):
-            passages = await search_question(session, embedder, question)
+            passages = await search_question(session, embedder, question, reranker=reranker)
             answer = await answer_question(model, question, passages)
     finally:
         await engine.dispose()

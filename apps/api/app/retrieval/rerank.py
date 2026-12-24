@@ -5,7 +5,8 @@ the question and a passage side by side, which is more accurate but too slow for
 library, so it only sorts the passages that search has already picked.
 """
 
-from collections.abc import Sequence
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from types import TracebackType
 from typing import Protocol, Self
@@ -17,8 +18,12 @@ from app.settings import get_settings
 
 VOYAGE_URL = "https://api.voyageai.com/v1/rerank"
 
-# There are no retries. Someone is waiting, and the order from search is good enough to use.
 TIMEOUT = httpx2.Timeout(5, connect=3)
+
+# Without a payment method, Voyage only allows about one question a minute. Scoring runs
+# wait for their turn, or the scores would depend on how fast they happened to go.
+PATIENT_ATTEMPTS = 10
+PATIENT_WAIT_SECONDS = 20
 
 
 class RerankError(Exception):
@@ -30,22 +35,36 @@ class Reranker(Protocol):
 
 
 class VoyageReranker:
-    """Calls Voyage's reranking API. Use it with `async with`, so its connections are closed."""
+    """Calls Voyage's reranking API. Use it with `async with`, so its connections are closed.
+
+    Normally it doesn't try again: someone is waiting, and the order from search is good
+    enough to use. A `patient` one waits when Voyage says it is asked too often.
+    """
 
     def __init__(
-        self, api_key: str, model: str, *, transport: httpx2.AsyncBaseTransport | None = None
+        self,
+        api_key: str,
+        model: str,
+        *,
+        patient: bool = False,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.model = model
+        self._attempts = PATIENT_ATTEMPTS if patient else 1
+        self._sleep = sleep
         self._client = httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"}, timeout=TIMEOUT, transport=transport
         )
 
     @classmethod
-    def from_settings(cls) -> Self:
+    def from_settings(cls, *, patient: bool = False) -> Self:
         settings = get_settings()
         if settings.voyage_api_key is None:
             raise RerankError("VOYAGE_API_KEY is not set. Add it to .env.")
-        return cls(settings.voyage_api_key.get_secret_value(), settings.rerank_model)
+        return cls(
+            settings.voyage_api_key.get_secret_value(), settings.rerank_model, patient=patient
+        )
 
     async def __aenter__(self) -> Self:
         return self
@@ -67,10 +86,14 @@ class VoyageReranker:
             "documents": [_text_to_rank(hit) for hit in hits],
             "model": self.model,
         }
-        try:
-            response = await self._client.post(VOYAGE_URL, json=body)
-        except httpx2.TransportError as error:
-            raise RerankError(f"Could not reach Voyage: {type(error).__name__}") from None
+        for attempt in range(1, self._attempts + 1):
+            try:
+                response = await self._client.post(VOYAGE_URL, json=body)
+            except httpx2.TransportError as error:
+                raise RerankError(f"Could not reach Voyage: {type(error).__name__}") from None
+            if response.status_code != 429 or attempt == self._attempts:
+                break
+            await self._sleep(PATIENT_WAIT_SECONDS)
         if response.status_code != 200:
             # Not the reply's text, which could repeat what was in the documents.
             raise RerankError(f"Voyage refused to rerank (HTTP {response.status_code})")

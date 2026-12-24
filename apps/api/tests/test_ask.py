@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.embeddings import EmbeddingError
 from app.generation.answer import NOT_FOUND
 from app.generation.llm import Message, ModelError, StreamEvent, TextDelta
+from app.retrieval.search import Hit
 from app.routes import ask
 from tests.test_answer import ScriptedModel
 from tests.test_hybrid import QuestionEmbedder
@@ -26,6 +27,11 @@ def parse(body: str) -> list[Event]:
         fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
         events.append((fields["event"], json.loads(fields["data"])))
     return events
+
+
+class KeepsOrder:
+    async def rerank(self, question: str, hits: Sequence[Hit]) -> list[Hit]:
+        return list(hits)
 
 
 class BrokenMidway(ScriptedModel):
@@ -59,6 +65,11 @@ def use(monkeypatch: pytest.MonkeyPatch) -> Use:
         async def make_rewriter() -> AsyncIterator[ScriptedModel]:
             yield REWRITER
 
+        @asynccontextmanager
+        async def make_reranker() -> AsyncIterator[KeepsOrder]:
+            yield KeepsOrder()
+
+        monkeypatch.setattr(ask, "make_reranker", make_reranker)
         monkeypatch.setattr(ask, "make_model", make_model)
         monkeypatch.setattr(ask, "make_rewriter", make_rewriter)
         REWRITER.received.clear()

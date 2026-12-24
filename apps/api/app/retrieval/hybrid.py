@@ -7,6 +7,7 @@ like beats one that only a single search puts slightly higher.
 """
 
 import asyncio
+import logging
 import sys
 from collections.abc import Collection, Sequence
 from dataclasses import replace
@@ -16,8 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.retrieval.keywords import search_keywords
+from app.retrieval.rerank import Reranker, RerankError, VoyageReranker
 from app.retrieval.search import DEFAULT_LIMIT, Hit, search_chunks
 from app.settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 # How many passages each search puts forward for the merge.
 CANDIDATES = 40
@@ -32,6 +36,10 @@ CANDIDATES = 40
 # list, even in first place. That would lose the exact codes that keywords are here for.
 SMOOTHING = 10
 KEYWORD_WEIGHT = 0.7
+
+# How many of the merged passages are reranked. 40 did no better on the test questions, and
+# is more than Voyage accepts at once from an account without a payment method.
+RERANK_CANDIDATES = 20
 
 
 def fuse(by_meaning: Sequence[Hit], by_keyword: Sequence[Hit], limit: int) -> list[Hit]:
@@ -62,11 +70,33 @@ async def search_both(
     return fuse(by_meaning, by_keyword, limit)
 
 
+async def find_passages(
+    session: AsyncSession,
+    question: str,
+    query_vector: list[float],
+    model: str,
+    limit: int,
+    reranker: Reranker | None = None,
+    documents: Collection[UUID] | None = None,
+) -> list[Hit]:
+    """Searches both ways, then has the best candidates reranked. If that fails, or there is
+    no reranker, the merged order is used."""
+    candidates = max(limit, RERANK_CANDIDATES) if reranker else limit
+    hits = await search_both(session, question, query_vector, model, candidates, documents)
+    if reranker:
+        try:
+            hits = await reranker.rerank(question, hits)
+        except RerankError as error:
+            logger.warning("Using the merged order: %s", error)
+    return hits[:limit]
+
+
 async def search_question(
     session: AsyncSession,
     embedder: Embedder,
     question: str,
     limit: int = DEFAULT_LIMIT,
+    reranker: Reranker | None = None,
     documents: Collection[UUID] | None = None,
 ) -> list[Hit]:
     """The passages most likely to answer `question`, best first. `documents` narrows the
@@ -75,16 +105,20 @@ async def search_question(
     if not question:
         raise ValueError("Ask a question to search for.")
     embedded = await embedder.embed([question], "query")
-    return await search_both(
-        session, question, embedded.vectors[0], embedder.model, limit, documents
+    return await find_passages(
+        session, question, embedded.vectors[0], embedder.model, limit, reranker, documents
     )
 
 
 async def _main(question: str) -> None:
     engine = create_async_engine(get_settings().database_url)
     try:
-        async with VoyageEmbedder.from_settings() as embedder, AsyncSession(engine) as session:
-            hits = await search_question(session, embedder, question)
+        async with (
+            VoyageEmbedder.from_settings() as embedder,
+            VoyageReranker.from_settings() as reranker,
+            AsyncSession(engine) as session,
+        ):
+            hits = await search_question(session, embedder, question, reranker=reranker)
     finally:
         await engine.dispose()
     if not hits:

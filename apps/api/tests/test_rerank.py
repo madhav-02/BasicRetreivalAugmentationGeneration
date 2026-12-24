@@ -76,3 +76,24 @@ def test_no_connection_is_an_error_without_the_key() -> None:
     with pytest.raises(RerankError) as caught:
         rerank(handler, hits("ab"))
     assert str(caught.value) == "Could not reach Voyage: ReadTimeout"
+
+
+def test_only_a_patient_reranker_waits_for_its_turn() -> None:
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    async def run(patient: bool) -> list[Hit]:
+        replies = [httpx2.Response(429), httpx2.Response(429), reply(0.1, 0.9)]
+        transport = httpx2.MockTransport(lambda request: replies.pop(0))
+        async with VoyageReranker(
+            "key", "rerank-3", patient=patient, transport=transport, sleep=sleep
+        ) as reranker:
+            return await reranker.rerank("How much?", hits("ab"))
+
+    with pytest.raises(RerankError, match="429"):
+        asyncio.run(run(patient=False))
+    assert waits == []
+    assert [h.text for h in asyncio.run(run(patient=True))] == ["b", "a"]
+    assert len(waits) == 2

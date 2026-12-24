@@ -56,7 +56,7 @@ No LangChain or LlamaIndex. The core pipeline is small, and writing it directly 
 
 ### Estimated cost
 
-Answers cost nothing: the model runs on your Mac. Search costs one small embedding per question, plus reranking about 20,000 tokens from Phase 3, all well inside Voyage's free allowance.
+Answers cost nothing: the model runs on your Mac. Search costs one small embedding per question, plus reranking about 6,000 tokens, all well inside Voyage's free allowance.
 
 Embedding 1,000 documents of 30 pages is roughly 18 million tokens, well inside Voyage's free allowance.
 
@@ -66,7 +66,7 @@ Embedding 1,000 documents of 30 pages is roughly 18 million tokens, well inside 
 
 1. **Chunk by structure.** Split on headings and paragraphs, about 250 tokens each (500 mixed too many topics in one passage), and keep tables whole where possible. Store the page number and heading path with every chunk, and include the document title and headings in the embedded text.
 2. **Exact vector search first.** At personal scale, scanning all vectors should be fast and never misses a match. Add an HNSW index only if measured search time exceeds 200 ms.
-3. **Merge searches by rank.** Vector and keyword scores aren't comparable, so use reciprocal rank fusion. Take 40 candidates, rerank, keep 8.
+3. **Merge searches by rank.** Vector and keyword scores aren't comparable, so use reciprocal rank fusion. Take 40 candidates from each, rerank the best 20 (40 did no better), keep 8.
 4. **Check every citation.** Number the passages sent to the model and ask it to cite them like [2]. Keep only citations that point to a passage it was given, and map each to its chunk and page. Local models have no built-in citations, so this check is what makes them trustworthy.
 5. **Make ingestion safe to repeat.** Hash each file to detect duplicates. Replace a document's chunks in one transaction, so a crash never leaves it half indexed.
 6. **Record the embedding model on every chunk.** Changing to an incompatible model requires re-embedding everything.

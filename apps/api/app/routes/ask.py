@@ -32,6 +32,7 @@ from app.generation.answer import AnswerDone, AnswerText, stream_answer
 from app.generation.llm import ChatModel, ModelError, OllamaModel
 from app.generation.rewrite import rewrite_model, standalone_question
 from app.retrieval.hybrid import search_question
+from app.retrieval.rerank import Reranker, VoyageReranker
 from app.routes.conversations import CitationOut
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,11 @@ def make_embedder() -> AbstractAsyncContextManager[Embedder]:
     return VoyageEmbedder.from_settings()
 
 
+def make_reranker() -> AbstractAsyncContextManager[Reranker]:
+    """Replaced in tests, like the embedder."""
+    return VoyageReranker.from_settings()
+
+
 def make_model() -> AbstractAsyncContextManager[ChatModel]:
     """Replaced in tests, so they never need Ollama."""
     return OllamaModel.from_settings()
@@ -93,6 +99,7 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
     try:
         async with (
             make_embedder() as embedder,
+            make_reranker() as reranker,
             make_model() as model,
             make_rewriter() as rewriter,
             AsyncSession(request.app.state.engine, expire_on_commit=False) as session,
@@ -106,7 +113,11 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
 
             question = await standalone_question(rewriter, body.question, history)
             passages = await search_question(
-                session, embedder, question, documents=body.document_ids
+                session,
+                embedder,
+                question,
+                reranker=reranker,
+                documents=body.document_ids,
             )
             # Gives the database connection back while the model writes, which is slow.
             await session.commit()

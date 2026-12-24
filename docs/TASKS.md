@@ -58,7 +58,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 
 - [x] **3.1 Keyword search.** Postgres full-text index and query. *Check:* exact names and codes are found.
 - [x] **3.2 Hybrid merge. [$]** Combine both searches with rank fusion. *Check:* fusion tests pass; score compared with baseline.
-- [ ] **3.3 Reranking. [$]** Rerank 40 candidates, keep 8, and fall back to the merged order if the reranker fails. *Check:* fallback test passes; score compared.
+- [x] **3.3 Reranking. [$]** Rerank 20 candidates, keep 8, and fall back to the merged order if the reranker fails. *Check:* fallback test passes; score compared.
 - [x] **3.4 Follow-up rewriting. [$]** Turn "what about the second one?" into a full question. *Check:* follow-up questions added to the evals and scored.
 - [ ] **3.5 Tuning. [$]** Try chunk size, number of chunks and prompt wording, one at a time. *Check:* best settings recorded with evidence.
 - [ ] **3.6 Final check. [$]** Run the 10 set-aside questions. *Check:* compared with the 90% targets, and any gap explained.
@@ -67,7 +67,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 
 - [x] **4.1 Chat storage.** Tables and endpoints for conversations, messages and citations. *Check:* a chat survives a restart.
 - [x] **4.2 Chat interface. [$]** Conversation sidebar, new chat, delete, stop button. *Check:* browser test of each.
-- [ ] **4.3 Safe Markdown.** Formatted answers with unsafe HTML, remote images and links blocked. *Check:* a malicious sample does nothing.
+- [x] **4.3 Safe Markdown.** Formatted answers with unsafe HTML, remote images and links blocked. *Check:* a malicious sample does nothing.
 - [x] **4.4 Document list.** Status, errors, retry and delete. *Check:* deleted content can no longer be retrieved, and its file is gone.
 - [x] **4.5 Document filter. [$]** Ask within selected documents only. *Check:* other documents never appear in results.
 - [ ] **4.6 Page viewer.** Click a citation to open the PDF at that page. *Check:* opens the correct page.
