@@ -10,6 +10,8 @@ export type Citation = {
   filename: string;
   page_start: number | null;
   page_end: number | null;
+  /** Section titles above the passage, outermost first. */
+  headings: string[];
   /** The passage that was cited. */
   text: string;
 };
@@ -90,9 +92,16 @@ export async function* ask(
   }
 }
 
-/** "page 4", "pages 4–6", or null when the page isn't known. */
-export function pageLabel({ page_start, page_end }: Citation): string | null {
-  if (page_start === null) return null;
+/**
+ * Where the passage is: "page 4", "pages 4–6", or its section in a file without pages.
+ * Null when neither is known.
+ */
+export function placeLabel({
+  page_start,
+  page_end,
+  headings,
+}: Citation): string | null {
+  if (page_start === null) return headings.join(" > ") || null;
   return page_end === null || page_end === page_start
     ? `page ${page_start}`
     : `pages ${page_start}–${page_end}`;

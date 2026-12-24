@@ -218,10 +218,10 @@ export function Documents({
           Documents
         </h2>
         <label className="relative cursor-pointer rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600 has-disabled:cursor-default has-disabled:opacity-60">
-          {uploading === null ? "Upload PDF" : "Uploading…"}
+          {uploading === null ? "Upload file" : "Uploading…"}
           <input
             type="file"
-            accept="application/pdf,.pdf"
+            accept=".pdf,.docx,.md,.markdown,.txt"
             className="sr-only"
             disabled={uploading !== null}
             onChange={upload}
@@ -244,7 +244,8 @@ export function Documents({
         !error && <p className="text-sm text-neutral-500">Loading…</p>
       ) : documents.length === 0 ? (
         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          No documents yet. Upload a PDF to get started.
+          No documents yet. Upload a PDF, Word, Markdown or text
+          file to get started.
         </p>
       ) : (
         <>

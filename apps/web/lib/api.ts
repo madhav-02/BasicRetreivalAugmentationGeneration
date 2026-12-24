@@ -32,13 +32,18 @@ export async function forwardToApi(
 
   try {
     const response = await fetch(`${API_URL}${path}`, init);
+    const replyHeaders = new Headers({
+      "content-type":
+        response.headers.get("content-type") ?? "application/octet-stream",
+      "cache-control": "no-store",
+      // An uploaded file is only ever treated as the type we say it is.
+      "x-content-type-options": "nosniff",
+    });
+    const disposition = response.headers.get("content-disposition");
+    if (disposition !== null) replyHeaders.set("content-disposition", disposition);
     return new Response(response.body, {
       status: response.status,
-      headers: {
-        "content-type":
-          response.headers.get("content-type") ?? "application/octet-stream",
-        "cache-control": "no-store",
-      },
+      headers: replyHeaders,
     });
   } catch (error) {
     if (!request.signal.aborted) console.error(`API request failed: ${path}`, error);

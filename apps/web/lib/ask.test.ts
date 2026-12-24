@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
-import { ask, type AnswerEvent, type Citation, pageLabel } from "./ask.ts";
+import { ask, type AnswerEvent, type Citation, placeLabel } from "./ask.ts";
 
 afterEach(() => mock.restoreAll());
 
@@ -85,11 +85,13 @@ test("passes on an abort unchanged, so it isn't shown as an error", async () => 
   assert.equal((await collect(AbortSignal.abort())).error?.name, "AbortError");
 });
 
-test("labels pages", () => {
+test("labels where a passage is", () => {
   const pages = (page_start: number | null, page_end: number | null) =>
-    pageLabel({ page_start, page_end } as Citation);
+    placeLabel({ page_start, page_end, headings: ["Travel", "Taxis"] } as Citation);
   assert.equal(pages(4, 4), "page 4");
   assert.equal(pages(4, 6), "pages 4–6");
   assert.equal(pages(4, null), "page 4");
-  assert.equal(pages(null, null), null);
+  assert.equal(pages(null, null), "Travel > Taxis");
+  const nowhere = { page_start: null, page_end: null, headings: [] as string[] };
+  assert.equal(placeLabel(nowhere as unknown as Citation), null);
 });

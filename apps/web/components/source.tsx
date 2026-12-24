@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { type Citation, pageLabel } from "@/lib/ask";
+import { type ReactNode, useRef, useState } from "react";
+import { type Citation, placeLabel } from "@/lib/ask";
+import { AnswerText } from "@/lib/markdown";
 
 const button =
   "rounded-md border border-neutral-300 px-2 py-1 disabled:opacity-60 dark:border-neutral-700";
 
-/** One source of an answer. Clicking it shows its page, with the passage highlighted. */
+/** One source of an answer. Clicking it shows where the answer came from. */
 export function Source({
   citation,
   messageId,
@@ -15,26 +16,31 @@ export function Source({
   messageId: string | null;
 }) {
   const dialog = useRef<HTMLDialogElement | null>(null);
-  const [page, setPage] = useState<number | null>(null); // null while closed
-  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  const [open, setOpen] = useState(false);
 
-  const pages = pageLabel(citation);
-  const name = `[${citation.number}] ${citation.filename}${pages === null ? "" : `, ${pages}`}`;
+  const place = placeLabel(citation);
+  const name = `[${citation.number}] ${citation.filename}${place === null ? "" : `, ${place}`}`;
   const { document_id, page_start } = citation;
   if (document_id === null) return <span>{name} (deleted)</span>;
-  if (messageId === null || page_start === null) return <span>{name}</span>;
+  if (messageId === null) return <span>{name}</span>;
 
-  function turnTo(next: number) {
-    setState("loading");
-    setPage(next);
-  }
+  const close = (
+    <button
+      type="button"
+      onClick={() => dialog.current?.close()}
+      className={button}
+    >
+      Close
+    </button>
+  );
+  const fileUrl = `/api/documents/${document_id}/file`;
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          turnTo(page_start);
+          setOpen(true);
           dialog.current?.showModal();
         }}
         className="text-left wrap-anywhere underline decoration-neutral-400 underline-offset-2"
@@ -44,64 +50,128 @@ export function Source({
       <dialog
         ref={dialog}
         aria-label={citation.filename}
-        onClose={() => setPage(null)}
+        onClose={() => setOpen(false)}
         className="m-auto max-h-[95dvh] w-full max-w-4xl rounded-lg bg-background p-4 text-foreground backdrop:bg-black/60"
       >
-        {page !== null && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="mr-auto min-w-0 font-medium wrap-anywhere">
-                {citation.filename}, page {page}
-              </p>
-              <button
-                type="button"
-                disabled={page === 1}
-                onClick={() => turnTo(page - 1)}
-                className={button}
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={state === "failed"}
-                onClick={() => turnTo(page + 1)}
-                className={button}
-              >
-                Next
-              </button>
-              <a
-                href={`/api/documents/${document_id}/file#page=${page}`}
-                target="_blank"
-                rel="noreferrer"
-                className={button}
-              >
-                Open PDF
-              </a>
-              <button
-                type="button"
-                onClick={() => dialog.current?.close()}
-                className={button}
-              >
-                Close
-              </button>
-            </div>
-            {state === "loading" && <p>Loading page…</p>}
-            {state === "failed" ? (
-              <p role="alert">There is no such page, or it can&apos;t be shown.</p>
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- drawn on request
-              <img
-                key={page}
-                src={`/api/messages/${messageId}/citations/${citation.number}/pages/${page}`}
-                alt={`Page ${page} of ${citation.filename}`}
-                onLoad={() => setState("shown")}
-                onError={() => setState("failed")}
-                className="w-full border border-neutral-300"
-              />
-            )}
-          </div>
-        )}
+        {open &&
+          (page_start === null ? (
+            <Passage citation={citation} fileUrl={fileUrl} close={close} />
+          ) : (
+            <Pages
+              citation={citation}
+              firstPage={page_start}
+              imageUrl={`/api/messages/${messageId}/citations/${citation.number}/pages`}
+              fileUrl={fileUrl}
+              close={close}
+            />
+          ))}
       </dialog>
     </>
+  );
+}
+
+function OpenFile({ url, children }: { url: string; children: string }) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className={button}>
+      {children}
+    </a>
+  );
+}
+
+/** The passage itself, for a file without pages. */
+function Passage({
+  citation,
+  fileUrl,
+  close,
+}: {
+  citation: Citation;
+  fileUrl: string;
+  close: ReactNode;
+}) {
+  const section = placeLabel(citation);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto min-w-0 font-medium wrap-anywhere">
+          {citation.filename}
+        </p>
+        <OpenFile url={fileUrl}>Open file</OpenFile>
+        {close}
+      </div>
+      {section !== null && (
+        <p className="text-neutral-600 dark:text-neutral-400">{section}</p>
+      )}
+      {/* Only a plain text file's passages aren't Markdown. */}
+      {citation.filename.toLowerCase().endsWith(".txt") ? (
+        <p className="wrap-anywhere whitespace-pre-wrap">{citation.text}</p>
+      ) : (
+        <AnswerText text={citation.text} />
+      )}
+    </div>
+  );
+}
+
+/** Pages of a PDF, with the passage highlighted. */
+function Pages({
+  citation,
+  firstPage,
+  imageUrl,
+  fileUrl,
+  close,
+}: {
+  citation: Citation;
+  firstPage: number;
+  imageUrl: string;
+  fileUrl: string;
+  close: ReactNode;
+}) {
+  const [page, setPage] = useState(firstPage);
+  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+
+  function turnTo(next: number) {
+    setState("loading");
+    setPage(next);
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto min-w-0 font-medium wrap-anywhere">
+          {citation.filename}, page {page}
+        </p>
+        <button
+          type="button"
+          disabled={page === 1}
+          onClick={() => turnTo(page - 1)}
+          className={button}
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          disabled={state === "failed"}
+          onClick={() => turnTo(page + 1)}
+          className={button}
+        >
+          Next
+        </button>
+        <OpenFile url={`${fileUrl}#page=${page}`}>Open PDF</OpenFile>
+        {close}
+      </div>
+      {state === "loading" && <p>Loading page…</p>}
+      {state === "failed" ? (
+        <p role="alert">There is no such page, or it can&apos;t be shown.</p>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- drawn on request
+        <img
+          key={page}
+          src={`${imageUrl}/${page}`}
+          alt={`Page ${page} of ${citation.filename}`}
+          onLoad={() => setState("shown")}
+          onError={() => setState("failed")}
+          className="w-full border border-neutral-300"
+        />
+      )}
+    </div>
   );
 }
