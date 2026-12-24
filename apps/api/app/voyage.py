@@ -1,7 +1,9 @@
-"""What went wrong when calling Voyage, in words for the user. Shared by embedding and
-reranking, so the same trouble always reads the same."""
+"""Where Voyage is, and what went wrong when calling it, in words for the user. Shared by
+embedding and reranking, so the same trouble always reads the same."""
 
 import httpx2
+
+API_URL = "https://api.voyageai.com/v1"
 
 # These pass with time. Anything else needs something to be fixed first.
 RATE_LIMITED = 429

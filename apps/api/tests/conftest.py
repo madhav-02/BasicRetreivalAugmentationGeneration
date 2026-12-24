@@ -4,6 +4,8 @@ from pathlib import Path
 
 # Set before anything reads settings, so tests never touch the real database.
 os.environ["POSTGRES_DB"] = "rag_test"
+# Not yours, so no test can depend on it or spend anything. GitHub has none either.
+os.environ["VOYAGE_API_KEY"] = "not-a-real-key"
 # The test client sends requests to "testserver".
 os.environ["ALLOWED_HOSTS"] = '["127.0.0.1", "localhost", "[::1]", "api", "testserver"]'
 

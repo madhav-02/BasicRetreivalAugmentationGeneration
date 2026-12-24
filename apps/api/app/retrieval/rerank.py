@@ -17,9 +17,7 @@ from app.budget import Budget, DailyBudget, SpendingLimitError
 from app.ingestion.chunking import estimate_tokens
 from app.retrieval.search import Hit
 from app.settings import get_settings
-from app.voyage import RATE_LIMITED, no_reply, refused
-
-VOYAGE_URL = "https://api.voyageai.com/v1/rerank"
+from app.voyage import API_URL, RATE_LIMITED, no_reply, refused
 
 TIMEOUT = httpx2.Timeout(5, connect=3)
 
@@ -58,12 +56,14 @@ class VoyageReranker:
         model: str,
         budget: Budget,
         *,
+        url: str = API_URL,
         patient: bool = False,
         transport: httpx2.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.model = model
         self._budget = budget
+        self._url = f"{url}/rerank"
         self._patient = patient
         self._attempts = PATIENT_ATTEMPTS if patient else 1
         self._sleep = sleep
@@ -80,6 +80,7 @@ class VoyageReranker:
             settings.voyage_api_key.get_secret_value(),
             settings.rerank_model,
             DailyBudget.from_settings(),
+            url=settings.voyage_url,
             patient=patient,
         )
 
@@ -110,7 +111,7 @@ class VoyageReranker:
         for attempt in range(1, self._attempts + 1):
             try:
                 async with self._budget.spend(self.model, estimate) as charge:
-                    response = await self._client.post(VOYAGE_URL, json=body)
+                    response = await self._client.post(self._url, json=body)
                     if response.status_code == 200:
                         ranking = self._parse(response, hits)
                         charge.tokens = ranking.tokens

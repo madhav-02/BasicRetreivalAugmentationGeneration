@@ -18,9 +18,8 @@ from app.budget import Budget, DailyBudget, SpendingLimitError
 from app.db.models import EMBEDDING_DIMENSIONS
 from app.ingestion.chunking import estimate_tokens
 from app.settings import get_settings
-from app.voyage import OUTAGES, RATE_LIMITED, no_reply, refused
+from app.voyage import API_URL, OUTAGES, RATE_LIMITED, no_reply, refused
 
-VOYAGE_URL = "https://api.voyageai.com/v1/embeddings"
 MAX_TEXTS_PER_REQUEST = 1000  # Voyage's limit
 TIMEOUT = httpx2.Timeout(60, connect=10)
 # One question is answered in under a second, so a longer wait means that something is wrong.
@@ -69,6 +68,7 @@ class VoyageEmbedder:
         batch_tokens: int,
         budget: Budget,
         *,
+        url: str = API_URL,
         patient: bool = True,
         on_wait: Callable[[str], None] | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
@@ -81,6 +81,7 @@ class VoyageEmbedder:
         self._on_wait = on_wait
         self._batch_tokens = batch_tokens
         self._budget = budget
+        self._url = f"{url}/embeddings"
         self._sleep = sleep
         self._client = httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {api_key}"},
@@ -100,6 +101,7 @@ class VoyageEmbedder:
             settings.embedding_model,
             settings.embedding_batch_tokens,
             DailyBudget.from_settings(),
+            url=settings.voyage_url,
             patient=patient,
             on_wait=on_wait,
         )
@@ -161,7 +163,7 @@ class VoyageEmbedder:
             busy = False
             try:
                 async with self._budget.spend(self.model, estimate) as charge:
-                    response = await self._client.post(VOYAGE_URL, json=body)
+                    response = await self._client.post(self._url, json=body)
                     if response.status_code == 200:
                         result = self._parse(response, len(texts))
                         charge.tokens = result.tokens

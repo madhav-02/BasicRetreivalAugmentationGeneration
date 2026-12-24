@@ -6,6 +6,8 @@ from pydantic import Field, PositiveInt, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
+from app.voyage import API_URL
+
 
 class Settings(BaseSettings):
     """Configuration from environment variables, or the .env file at the repo root."""
@@ -30,6 +32,7 @@ class Settings(BaseSettings):
     # Turns text into embeddings. Only needed by code that embeds; the rest runs without it.
     voyage_api_key: SecretStr | None = None
     embedding_model: str = "voyage-4"
+    voyage_url: str = API_URL
     # Sorts the passages that search finds, with the same key (see app/retrieval/rerank.py).
     rerank_model: str = "rerank-3"
     # Most estimated tokens sent in one embedding request. Kept small so a new account's
