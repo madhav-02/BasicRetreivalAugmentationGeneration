@@ -29,5 +29,5 @@ check-web:
 # Reads a PDF inside the running worker, where fonts and models differ from your machine
 check-worker:
 	docker compose cp apps/api/tests/fixtures/handbook.pdf worker:/tmp/handbook.pdf
-	docker compose exec -T worker python -W ignore -m app.ingestion.parsing /tmp/handbook.pdf \
+	docker compose exec -T worker python -W ignore -m app.ingestion.reading /tmp/handbook.pdf \
 		| grep -F "1 Leave > 1.1 Annual leave"

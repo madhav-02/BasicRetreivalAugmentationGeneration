@@ -33,13 +33,17 @@ def estimate_tokens(text: str) -> int:
     return cjk + -(-(len(text) - cjk) // CHARS_PER_TOKEN)  # rounded up
 
 
+# First page, last page, text.
+type _Piece = tuple[int | None, int | None, str]
+
+
 @dataclass(frozen=True)
 class Chunk:
     position: int
     text: str
     headings: tuple[str, ...]
-    page_start: int
-    page_end: int
+    page_start: int | None  # empty for files without pages
+    page_end: int | None
 
     def text_to_embed(self, title: str) -> str:
         """The passage with where it comes from, so "the limit is $45" can be found by
@@ -53,8 +57,8 @@ class _Draft:
     """A passage being assembled from one or more sections."""
 
     parts: list[tuple[tuple[str, ...], str]]  # (section headings, text)
-    page_start: int
-    page_end: int
+    page_start: int | None
+    page_end: int | None
 
     @property
     def headings(self) -> tuple[str, ...]:
@@ -79,7 +83,7 @@ def chunk_blocks(blocks: tuple[Block, ...] | list[Block]) -> list[Chunk]:
             draft = _Draft([(headings, text)], start, end)
             if drafts and _can_join(drafts[-1], draft):
                 drafts[-1].parts.extend(draft.parts)
-                drafts[-1].page_end = max(drafts[-1].page_end, end)
+                drafts[-1].page_end = _last_page([drafts[-1].page_end, end])
             else:
                 drafts.append(draft)
     return [Chunk(i, d.text, d.headings, d.page_start, d.page_end) for i, d in enumerate(drafts)]
@@ -91,7 +95,7 @@ def _can_join(current: _Draft, following: _Draft) -> bool:
     shared = _shared_headings([a, b])
     # Sister sections, or a section and its own sub-section. Not distant parts of a document.
     related = len(shared) >= max(len(a), len(b)) - 1
-    together = _Draft(current.parts + following.parts, 0, 0)
+    together = _Draft(current.parts + following.parts, None, None)
     return related and estimate_tokens(together.text) <= TARGET_TOKENS
 
 
@@ -104,9 +108,13 @@ def _shared_headings(all_headings: list[tuple[str, ...]]) -> tuple[str, ...]:
     return tuple(shared)
 
 
-def _pack_section(blocks: list[Block]) -> Iterator[tuple[int, int, str]]:
+def _last_page(pages: list[int | None]) -> int | None:
+    return max((page for page in pages if page is not None), default=None)
+
+
+def _pack_section(blocks: list[Block]) -> Iterator[_Piece]:
     """Fill passages with whole blocks, in order, up to the target size."""
-    parts: list[tuple[int, int, str]] = []
+    parts: list[_Piece] = []
     size = 0
     for block in blocks:
         for start, end, text in _fit(block):
@@ -119,11 +127,15 @@ def _pack_section(blocks: list[Block]) -> Iterator[tuple[int, int, str]]:
         yield _join(parts)
 
 
-def _join(parts: list[tuple[int, int, str]]) -> tuple[int, int, str]:
-    return parts[0][0], max(end for _, end, _ in parts), "\n\n".join(t for _, _, t in parts)
+def _join(parts: list[_Piece]) -> _Piece:
+    return (
+        parts[0][0],
+        _last_page([end for _, end, _ in parts]),
+        "\n\n".join(t for _, _, t in parts),
+    )
 
 
-def _fit(block: Block) -> list[tuple[int, int, str]]:
+def _fit(block: Block) -> list[_Piece]:
     """Cut a block that is too big for one passage."""
     if block.kind == "table":
         if estimate_tokens(block.text) <= MAX_TABLE_TOKENS:

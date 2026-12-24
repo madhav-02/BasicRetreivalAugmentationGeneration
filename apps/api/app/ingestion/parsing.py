@@ -1,13 +1,11 @@
-"""Reads a PDF into an ordered list of text blocks.
+"""Reads PDF and Word files with Docling.
 
 Only this file knows about Docling. The rest of the app uses ParsedDocument, so the
-PDF reader can be replaced without touching anything else.
-
-To see what was read from a file: python -m app.ingestion.parsing some.pdf
+reader can be replaced without touching anything else.
 """
 
 import logging
-import sys
+import zipfile
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -16,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 from app.settings import get_settings
 
 if TYPE_CHECKING:
-    # Loading Docling takes seconds, so it is imported only when a PDF is read.
+    # Loading Docling takes seconds, so it is imported only when a file is read.
     from docling.document_converter import DocumentConverter
     from docling_core.types.doc import DoclingDocument
 
@@ -25,9 +23,12 @@ logger = logging.getLogger(__name__)
 # Longer than this is a paragraph that the layout model mistook for a heading.
 MAX_HEADING_LENGTH = 200
 
+# A Word file is a zip archive, and a tiny one can be made to unpack into something huge.
+MAX_UNPACKED_BYTES = 500 * 1024 * 1024
+
 
 class ParsingError(Exception):
-    """The PDF can't be used. The message is written for the user."""
+    """The file can't be used. The message is written for the user."""
 
 
 @dataclass(frozen=True)
@@ -35,20 +36,25 @@ class Block:
     kind: Literal["text", "table"]
     text: str  # tables are Markdown
     headings: tuple[str, ...]  # section titles above this block, outermost first
-    page_start: int
-    page_end: int
+    page_start: int | None  # empty for files without pages
+    page_end: int | None
 
 
 @dataclass(frozen=True)
 class ParsedDocument:
-    page_count: int
+    page_count: int | None  # empty for files without pages
     blocks: tuple[Block, ...]
 
     @property
     def pages_without_text(self) -> list[int]:
         """Pages that gave no text: blank, or scanned images."""
-        covered = {p for b in self.blocks for p in range(b.page_start, b.page_end + 1)}
-        return [p for p in range(1, self.page_count + 1) if p not in covered]
+        covered = {
+            page
+            for b in self.blocks
+            if b.page_start is not None and b.page_end is not None
+            for page in range(b.page_start, b.page_end + 1)
+        }
+        return [p for p in range(1, (self.page_count or 0) + 1) if p not in covered]
 
 
 @lru_cache
@@ -60,35 +66,53 @@ def _converter() -> "DocumentConverter":
     options = PdfPipelineOptions(do_ocr=False, artifacts_path=get_settings().docling_models_dir)
     options.heading_hierarchy_options.enabled = True
     return DocumentConverter(
-        allowed_formats=[InputFormat.PDF],
+        allowed_formats=[InputFormat.PDF, InputFormat.DOCX],
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)},
     )
 
 
-def parse_pdf(path: Path) -> ParsedDocument:
+def _convert(path: Path, kind: str) -> "DoclingDocument":
     from docling.datamodel.base_models import ConversionStatus
     from docling.exceptions import ConversionError
 
     try:
         result = _converter().convert(path, raises_on_error=False)
     except ConversionError as error:
-        raise ParsingError("This PDF could not be read") from error
+        raise ParsingError(f"This {kind} could not be read") from error
     if result.status is not ConversionStatus.SUCCESS:
         # A partly read document would give confident answers with pages missing.
         details = "; ".join(e.error_message for e in result.errors)
         logger.error("Docling returned %s: %s", result.status.value, details)
         if "password" in details.lower():
-            raise ParsingError("This PDF is password protected. Remove the password and try again")
-        raise ParsingError("This PDF could not be read completely. It may be damaged")
+            raise ParsingError(
+                f"This {kind} is password protected. Remove the password and try again"
+            )
+        raise ParsingError(f"This {kind} could not be read completely. It may be damaged")
+    return result.document
 
-    parsed = ParsedDocument(
-        page_count=len(result.document.pages), blocks=tuple(_blocks(result.document))
-    )
+
+def parse_pdf(path: Path) -> ParsedDocument:
+    document = _convert(path, "PDF")
+    parsed = ParsedDocument(page_count=len(document.pages), blocks=tuple(_blocks(document)))
     if not parsed.blocks:
         raise ParsingError("No text found. Scanned PDFs are not supported yet")
     if parsed.pages_without_text:
         logger.warning("No text on pages %s", parsed.pages_without_text)
     return parsed
+
+
+def word_to_markdown(path: Path) -> str:
+    """The text of a Word file. Markdown keeps its headings, lists and tables."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            unpacked = sum(entry.file_size for entry in archive.infolist())
+    except zipfile.BadZipFile as error:
+        raise ParsingError("This Word file could not be read. It may be damaged") from error
+    if unpacked > MAX_UNPACKED_BYTES:
+        raise ParsingError("This Word file is too large once unpacked")
+    return _convert(path, "Word file").export_to_markdown(
+        escape_html=False, escape_underscores=False, image_placeholder=""
+    )
 
 
 def _blocks(document: "DoclingDocument") -> list[Block]:
@@ -132,16 +156,3 @@ def _blocks(document: "DoclingDocument") -> list[Block]:
             )
         )
     return blocks
-
-
-def main() -> None:
-    parsed = parse_pdf(Path(sys.argv[1]))
-    print(f"{parsed.page_count} pages, {len(parsed.blocks)} blocks")
-    print(f"Pages without text: {parsed.pages_without_text or 'none'}")
-    for block in parsed.blocks:
-        pages = f"{block.page_start}-{block.page_end}"
-        print(f"\n[p{pages} {block.kind}] {' > '.join(block.headings)}\n{block.text}")
-
-
-if __name__ == "__main__":
-    main()

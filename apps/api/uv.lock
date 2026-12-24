@@ -2469,10 +2469,12 @@ dev = [
     { name = "fpdf2" },
     { name = "mypy" },
     { name = "pytest" },
+    { name = "python-docx" },
     { name = "ruff" },
 ]
 parsing = [
     { name = "docling" },
+    { name = "markdown-it-py" },
     { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
@@ -2500,10 +2502,12 @@ dev = [
     { name = "fpdf2", specifier = ">=2.9.0" },
     { name = "mypy", specifier = ">=2.5.0" },
     { name = "pytest", specifier = ">=9.2.0" },
+    { name = "python-docx", specifier = ">=1.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
 ]
 parsing = [
     { name = "docling", specifier = ">=2.159.1" },
+    { name = "markdown-it-py", specifier = ">=4.4.0" },
     { name = "torch", marker = "sys_platform != 'linux'" },
     { name = "torch", marker = "sys_platform == 'linux'", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchvision", marker = "sys_platform != 'linux'" },

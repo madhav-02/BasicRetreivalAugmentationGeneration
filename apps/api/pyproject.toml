@@ -21,6 +21,7 @@ dependencies = [
 # Document reading, with its machine learning libraries. Only the worker needs it.
 parsing = [
     "docling>=2.159.1",
+    "markdown-it-py>=4.4.0",
     "torch",
     "torchvision",
 ]
@@ -28,6 +29,7 @@ dev = [
     "fpdf2>=2.9.0",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
+    "python-docx>=1.2.0",
     "ruff>=0.17.8",
 ]
 
