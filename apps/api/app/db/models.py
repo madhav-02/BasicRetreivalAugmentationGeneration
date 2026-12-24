@@ -96,3 +96,53 @@ class Chunk(Base):
     words: Mapped[str] = mapped_column(
         TSVECTOR, Computed("passage_words(headings, text)", persisted=True), deferred=True
     )
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    title: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # When something was last asked, so the list can show recent conversations first.
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Message(Base):
+    """A question and its answer."""
+
+    __tablename__ = "messages"
+
+    # Ids are made in time order, so sorting by id gives the order of the conversation.
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str]
+    # Empty until the answer is finished, and for good if it was stopped or failed.
+    answer: Mapped[str | None]
+    # False when the documents didn't contain an answer.
+    found: Mapped[bool | None]
+    answer_model: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MessageCitation(Base):
+    """A source of an answer. Holds its own copy of what was cited, because the passages of
+    a document are replaced when it is indexed again."""
+
+    __tablename__ = "message_citations"
+
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[int] = mapped_column(primary_key=True)  # as shown in the answer, like [2]
+    # Empty once the document is deleted. The answer still says which file it came from.
+    document_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), index=True
+    )
+    filename: Mapped[str]
+    page_start: Mapped[int | None]
+    page_end: Mapped[int | None]
+    text: Mapped[str]
