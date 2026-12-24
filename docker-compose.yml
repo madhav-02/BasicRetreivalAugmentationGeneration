@@ -76,6 +76,11 @@ services:
       context: apps/api
       target: worker
     image: rag-worker
+    # Reading 180 pages took 3.4 GB. Without a limit, one bad file could use all the memory
+    # Docker has and take the database down with it. Over the limit, only the worker is
+    # stopped; it starts again and tries the file a few more times (see app/recovery.py).
+    mem_limit: ${WORKER_MEMORY:-4g}
+    memswap_limit: ${WORKER_MEMORY:-4g}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -85,7 +85,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 - [ ] **5.5 [You] Provider limits.** Set spending limits in the provider consoles where available. *Check:* you confirm.
 - [x] **5.6 Provider failures.** Consistent handling of timeouts, rate limits and outages. *Check:* simulate each one.
 - [x] **5.7 Crash recovery.** Detect and resume stuck jobs. *Check:* kill the worker mid-upload and it recovers.
-- [ ] **5.8 Resource limits.** Page limits, one document at a time, worker memory cap. *Check:* a huge PDF fails cleanly and the app stays up.
+- [x] **5.8 Resource limits.** Page limits, one document at a time, worker memory cap. *Check:* a huge PDF fails cleanly and the app stays up.
 - [ ] **5.9 Prompt injection test. [$]** Documents containing hostile instructions added to the evals. *Check:* instructions are ignored.
 - [ ] **5.10 Backup.** Nightly copy of database and files, with old copies removed. *Check:* a backup is created on schedule.
 - [ ] **5.11 Restore.** Restore command. *Check:* restores into an empty system and answers a question.
