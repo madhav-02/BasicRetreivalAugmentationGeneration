@@ -19,8 +19,8 @@ from app.routes import ask as ask_route
 from app.settings import get_settings
 from app.tracing import Trace
 from tests.test_answer import ScriptedModel
-from tests.test_ask import BrokenMidway, KeepsOrder, Use, use
-from tests.test_conversations import ask, clean
+from tests.test_ask import BrokenMidway, KeepsOrder, Use, parse, use
+from tests.test_conversations import ask, clean, run_sql
 from tests.test_hybrid import QuestionEmbedder
 from tests.test_search import EXPENSES, MODEL, library
 
@@ -176,3 +176,39 @@ def test_cost_is_the_list_price() -> None:
     assert trace.cost_usd == Decimal("0.16")
     trace.versions["rerank_model"] = "something-new"
     assert trace.cost_usd is None
+
+
+def test_a_trace_can_be_read_with_its_passages(
+    client: TestClient,
+    use: Use,
+    library: dict[str, UUID],
+) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    handbook = str(library["handbook.pdf"])
+    body = {"question": "Taxis?", "document_ids": [handbook]}
+    message_id = parse(client.post("/ask", json=body).text)[0][1]["message_id"]
+    url = f"/conversations/messages/{message_id}/trace"
+
+    trace = client.get(url).json()
+    assert (trace["question"], trace["answer"]) == ("Taxis?", "Up to $45 [1].")
+    assert (trace["searched_question"], trace["outcome"]) == ("Taxis?", "answered")
+    assert trace["documents"] == ["handbook.pdf"]
+    [cited] = [c for c in trace["candidates"] if c["citation"]]
+    assert (cited["text"], cited["passage"]) == ("Taxis up to $45", 1)
+    assert cited["meaning"]["place"] == 1
+
+    # Deleting the document takes its text away, but not the record.
+    assert client.delete(f"/documents/{handbook}").status_code == 204
+    trace = client.get(url).json()
+    assert trace["documents"] == []
+    assert {c["text"] for c in trace["candidates"]} == {None}
+
+
+def test_an_answer_without_a_trace_says_so(client: TestClient, use: Use) -> None:
+    assert client.get(f"/conversations/messages/{uuid4()}/trace").status_code == 404
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    saved = ask(client, "Taxis?")
+    run_sql("DELETE FROM query_traces")
+    response = client.get(f"/conversations/messages/{saved['message_id']}/trace")
+    assert response.status_code == 404
+    assert "no record" in response.json()["detail"]
