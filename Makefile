@@ -1,4 +1,4 @@
-.PHONY: up down db backup logs scorecard traps check check-api check-web check-worker
+.PHONY: up down db backup restore logs scorecard traps check check-api check-web check-worker
 
 # Build and start everything, and wait until it is healthy
 up:
@@ -17,6 +17,21 @@ db:
 # Copy the database and your files to data/backups now, as well as every night
 backup:
 	docker compose exec backup bash /backup.sh
+
+# Replace what is in the app with a backup: make restore BACKUP=2026-12-25-030000
+# Without BACKUP it only lists them. The app is started again even if restoring fails.
+RESTORE = docker compose --progress quiet run --rm restore
+restore:
+	@mkdir -p data/uploads data/evals data/backups
+ifndef BACKUP
+	@echo "Choose a backup, then run: make restore BACKUP=..."
+	@$(RESTORE) list
+else
+	@$(RESTORE) confirm "$(BACKUP)"
+	docker compose stop web api worker backup
+	@# Plain "make", because lines with the usual variable for it run even in a dry run (make -n).
+	@$(RESTORE) now "$(BACKUP)"; result=$$?; make up && exit $$result
+endif
 
 # What the app has been doing. With ID=... only what belongs to that request, document or answer
 logs:
