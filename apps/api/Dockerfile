@@ -32,4 +32,4 @@ RUN uv sync --locked --no-default-groups --group parsing
 ENV DOCLING_MODELS_DIR=/opt/docling
 RUN docling-tools models download --output-dir "$DOCLING_MODELS_DIR" layout tableformer
 USER rag
-CMD ["python", "-m", "procrastinate", "--app=app.jobs.job_app", "worker", "--concurrency=1"]
+CMD ["python", "-m", "app.worker"]

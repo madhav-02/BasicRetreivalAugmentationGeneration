@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.ingestion.pipeline import ingest_document, mark_failed
+from app.logs import request_context
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -51,8 +52,14 @@ def make_embedder() -> AbstractAsyncContextManager[Embedder]:
 
 
 @job_app.task(name="ingest_document", retry=INGEST_RETRY, pass_context=True)
-async def ingest(context: JobContext, document_id: str) -> None:
-    """Reads, splits and embeds one uploaded document, then stores its passages."""
+async def ingest(context: JobContext, document_id: str, request_id: str | None = None) -> None:
+    """Reads, splits and embeds one uploaded document, then stores its passages. Its logs
+    carry the ID of the request that uploaded it."""
+    with request_context(request_id):
+        await _ingest(context, document_id)
+
+
+async def _ingest(context: JobContext, document_id: str) -> None:
     engine = create_async_engine(get_settings().database_url)
     try:
         async with make_embedder() as embedder:
@@ -60,6 +67,11 @@ async def ingest(context: JobContext, document_id: str) -> None:
     except Exception as error:
         strategy = context.task.retry_strategy if context.task else None
         retrying = strategy and strategy.get_retry_decision(exception=error, job=context.job)
+        logger.warning(
+            "Document %s could not be indexed",
+            document_id,
+            extra={"fields": {"error": type(error).__name__, "will_retry": bool(retrying)}},
+        )
         if not retrying:
             unexpected = "Indexing failed unexpectedly."
             reason = str(error) if isinstance(error, EmbeddingError) else unexpected

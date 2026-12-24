@@ -21,6 +21,7 @@ from app.ingestion.storage import (
     save_file,
 )
 from app.jobs import ingest
+from app.logs import current_request_id
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -84,10 +85,13 @@ def display_name(filename: str | None) -> str:
 async def queue_indexing(document_id: UUID) -> bool:
     try:
         # The lock stops two jobs for the same document from running at once.
-        await ingest.configure(lock=str(document_id)).defer_async(document_id=str(document_id))
+        await ingest.configure(lock=str(document_id)).defer_async(
+            document_id=str(document_id), request_id=current_request_id()
+        )
     except Exception:
         logger.exception("Could not queue indexing for document %s", document_id)
         return False
+    logger.info("Document %s is queued for indexing", document_id)
     return True
 
 

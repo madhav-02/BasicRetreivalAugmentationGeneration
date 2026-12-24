@@ -6,6 +6,7 @@ transaction, so a crash part way through never leaves it half indexed.
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID
@@ -50,6 +51,12 @@ async def ingest_document(
     if not path.is_file():
         await mark_failed(engine, document_id, "The uploaded file is missing. Upload it again.")
         return
+    logger.info(
+        "Reading document %s",
+        document_id,
+        extra={"fields": {"kind": document.kind, "bytes": document.size_bytes}},
+    )
+    started = time.perf_counter()
     try:
         # Reading a PDF takes seconds of CPU time, so keep it off the event loop.
         parsed = await asyncio.to_thread(parse, path)
@@ -57,9 +64,23 @@ async def ingest_document(
         await mark_failed(engine, document_id, str(error))
         return
 
+    read = time.perf_counter()
     chunks = chunk_blocks(parsed.blocks)
+    logger.info(
+        "Read document %s",
+        document_id,
+        extra={
+            "fields": {
+                "pages": parsed.page_count,
+                "passages": len(chunks),
+                "ms": round((read - started) * 1000),
+            }
+        },
+    )
     title = Path(document.filename).stem
     embeddings = await embedder.embed([c.text_to_embed(title) for c in chunks], "document")
+
+    embedded = time.perf_counter()
 
     async with AsyncSession(engine) as session, session.begin():
         # Locking the row also stops a second run of this document from interleaving.
@@ -92,11 +113,15 @@ async def ingest_document(
             .values(status=DocumentStatus.READY, page_count=parsed.page_count, error=None)
         )
     logger.info(
-        "Indexed %s: %s pages, %d passages, %d embedding tokens",
+        "Document %s is ready",
         document_id,
-        parsed.page_count or "no",
-        len(chunks),
-        embeddings.tokens,
+        extra={
+            "fields": {
+                "tokens": embeddings.tokens,
+                "embedding_ms": round((embedded - read) * 1000),
+                "total_ms": round((time.perf_counter() - started) * 1000),
+            }
+        },
     )
 
 
@@ -107,4 +132,5 @@ async def mark_failed(engine: AsyncEngine, document_id: UUID, reason: str) -> No
             .where(Document.id == document_id)
             .values(status=DocumentStatus.FAILED, error=reason)
         )
-    logger.warning("Document %s failed: %s", document_id, reason)
+    # Not the reason, which can quote a provider's reply. The app shows it with the document.
+    logger.warning("Document %s failed", document_id)
