@@ -29,12 +29,14 @@ export type AnswerEvent =
 
 /**
  * Yields where the question was saved, the pieces of the answer, then the finished answer.
- * Leave `conversationId` null to start a new conversation. Throws an Error with a
+ * Leave `conversationId` null to start a new conversation, and `documentIds` empty to
+ * search every document. Throws an Error with a
  * message for the user if anything goes wrong, or an AbortError if `signal` stops it.
  */
 export async function* ask(
   question: string,
   conversationId: string | null,
+  documentIds: string[],
   signal: AbortSignal,
 ): AsyncGenerator<AnswerEvent> {
   let response: Response;
@@ -42,7 +44,11 @@ export async function* ask(
     response = await fetch("/api/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question, conversation_id: conversationId }),
+      body: JSON.stringify({
+        question,
+        conversation_id: conversationId,
+        document_ids: documentIds.length > 0 ? documentIds : null,
+      }),
       signal,
     });
   } catch (error) {

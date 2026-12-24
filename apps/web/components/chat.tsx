@@ -78,9 +78,14 @@ function ExchangeView({ exchange }: { exchange: Exchange }) {
 /** One conversation. `openId` is read when it first appears; null starts a new one. */
 export function Chat({
   openId,
+  chosen,
+  onClearChosen,
   onSaved,
 }: {
   openId: string | null;
+  /** The documents to ask within. Empty means all of them. */
+  chosen: string[];
+  onClearChosen: () => void;
   onSaved: (id: string) => void;
 }) {
   const [question, setQuestion] = useState("");
@@ -156,7 +161,12 @@ export function Chat({
       },
     ]);
     try {
-      const parts = ask(asked, conversation.current, controller.signal);
+      const parts = ask(
+        asked,
+        conversation.current,
+        chosen,
+        controller.signal,
+      );
       for await (const part of parts) {
         if (part.type === "saved") {
           conversation.current = part.conversationId;
@@ -213,6 +223,15 @@ export function Chat({
         <label htmlFor="question" className="text-sm font-medium">
           {exchanges.length === 0 ? "Your question" : "Ask a follow-up"}
         </label>
+        {chosen.length > 0 && (
+          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+            Asking only about {chosen.length} chosen{" "}
+            {chosen.length === 1 ? "document" : "documents"}.{" "}
+            <button type="button" onClick={onClearChosen} className="underline">
+              Ask about all
+            </button>
+          </p>
+        )}
         <textarea
           id="question"
           rows={2}

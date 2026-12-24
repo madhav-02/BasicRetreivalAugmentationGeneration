@@ -69,7 +69,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 - [x] **4.2 Chat interface. [$]** Conversation sidebar, new chat, delete, stop button. *Check:* browser test of each.
 - [ ] **4.3 Safe Markdown.** Formatted answers with unsafe HTML, remote images and links blocked. *Check:* a malicious sample does nothing.
 - [x] **4.4 Document list.** Status, errors, retry and delete. *Check:* deleted content can no longer be retrieved, and its file is gone.
-- [ ] **4.5 Document filter. [$]** Ask within selected documents only. *Check:* other documents never appear in results.
+- [x] **4.5 Document filter. [$]** Ask within selected documents only. *Check:* other documents never appear in results.
 - [ ] **4.6 Page viewer.** Click a citation to open the PDF at that page. *Check:* opens the correct page.
 - [ ] **4.7 Passage highlight.** Highlight the cited text, or just show the page if no match is found. *Check:* both cases work.
 - [ ] **4.8 Word, Markdown and text files. [$]** Cite by heading where there are no pages. *Check:* one file of each type works end to end.

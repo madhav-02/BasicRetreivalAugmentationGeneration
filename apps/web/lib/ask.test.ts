@@ -12,7 +12,7 @@ async function collect(signal = new AbortController().signal) {
   const events: AnswerEvent[] = [];
   let error: Error | null = null;
   try {
-    for await (const event of ask("Why?", "c1", signal)) events.push(event);
+    for await (const event of ask("Why?", "c1", [], signal)) events.push(event);
   } catch (reason) {
     error = reason as Error;
   }
@@ -37,7 +37,7 @@ test("yields where it was saved, the pieces, then the finished answer", async ()
   ]);
   const [url, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
   assert.equal(url, "/api/ask");
-  assert.equal(init.body, '{"question":"Why?","conversation_id":"c1"}');
+  assert.equal(init.body, '{"question":"Why?","conversation_id":"c1","document_ids":null}');
 });
 
 test("throws the message of an error event, keeping earlier pieces", async () => {

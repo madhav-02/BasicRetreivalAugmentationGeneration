@@ -20,6 +20,7 @@ export function Workspace() {
   const [open, setOpen] = useState({ key: 0, id: fromAddress });
   const [chats, setChats] = useState<Conversation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -51,7 +52,13 @@ export function Workspace() {
 
   return (
     <div className="flex flex-1 flex-col gap-8 md:flex-row-reverse">
-      <Chat key={open.key} openId={open.id} onSaved={saved} />
+      <Chat
+        key={open.key}
+        openId={open.id}
+        chosen={chosen}
+        onClearChosen={() => setChosen([])}
+        onSaved={saved}
+      />
       <aside className="flex flex-col gap-8 md:w-72 md:shrink-0">
         <ChatList
           chats={chats}
@@ -63,7 +70,15 @@ export function Workspace() {
             refresh();
           }}
         />
-        <Documents />
+        <Documents
+          chosen={chosen}
+          onChoose={(id, yes) =>
+            setChosen((ids) => {
+              const others = ids.filter((other) => other !== id);
+              return yes ? [...others, id] : others;
+            })
+          }
+        />
       </aside>
     </div>
   );
