@@ -71,12 +71,12 @@ class QuestionEmbedder(FakeEmbedder):
         return Embeddings([self.vector for _ in texts], 3)
 
 
-def ask(embedder: QuestionEmbedder, question: str, **options: int) -> list[Hit]:
+def ask(embedder: QuestionEmbedder, question: str, limit: int = DEFAULT_LIMIT) -> list[Hit]:
     async def run() -> list[Hit]:
         engine = create_async_engine(get_settings().database_url)
         try:
             async with AsyncSession(engine) as session:
-                return await search_question(session, embedder, question, **options)
+                return await search_question(session, embedder, question, limit)
         finally:
             await engine.dispose()
 
@@ -111,3 +111,23 @@ def test_an_exact_code_comes_first_even_when_meaning_puts_it_last(
     add(library["handbook.pdf"], *CODES)  # all stored with the same meaning
     best = ask(QuestionEmbedder(HOURS), "PR.DS-10")
     assert best[0].text == CODES[1]
+
+
+def test_only_the_chosen_documents_are_searched(library: dict[str, UUID]) -> None:
+    async def run(*names: str) -> set[str]:
+        engine = create_async_engine(get_settings().database_url)
+        try:
+            async with AsyncSession(engine) as session:
+                found = await search_question(
+                    session,
+                    QuestionEmbedder(LEAVE),
+                    "leave days",  # both searches would find it in either document
+                    documents=[library[name] for name in names],
+                )
+                return {h.filename for h in found}
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(run("policy.pdf")) == {"policy.pdf"}
+    assert asyncio.run(run("policy.pdf", "handbook.pdf")) == {"policy.pdf", "handbook.pdf"}
+    assert asyncio.run(run("draft.pdf")) == set()  # chosen, but not ready

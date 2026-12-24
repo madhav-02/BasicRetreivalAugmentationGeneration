@@ -7,6 +7,7 @@ speed is only worth adding if measured search time grows past 200 ms.
 The app itself searches by exact words too, and merges the results: see hybrid.py.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Self
 from uuid import UUID
@@ -55,19 +56,27 @@ class Hit:
 
 
 async def search_chunks(
-    session: AsyncSession, query_vector: list[float], model: str, limit: int
+    session: AsyncSession,
+    query_vector: list[float],
+    model: str,
+    limit: int,
+    documents: Collection[UUID] | None = None,
 ) -> list[Hit]:
     """The `limit` passages closest to `query_vector`, best first.
 
     Only passages embedded by `model` are compared: numbers from different models mean
     different things. Documents that are still being indexed, or failed, are left out.
+    `documents` narrows the search to those; None means all of them.
     """
     distance = Chunk.embedding.cosine_distance(query_vector)
-    rows = await session.execute(
+    query = (
         select(Chunk, Document.filename, distance.label("distance"))
         .join(Document, Chunk.document_id == Document.id)
         .where(Document.status == DocumentStatus.READY, Chunk.embedding_model == model)
         .order_by(distance, Chunk.id)
         .limit(limit)
     )
+    if documents is not None:
+        query = query.where(Document.id.in_(documents))
+    rows = await session.execute(query)
     return [Hit.of(chunk, filename, 1 - float(d)) for chunk, filename, d in rows]

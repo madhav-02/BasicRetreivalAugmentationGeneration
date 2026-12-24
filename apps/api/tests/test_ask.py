@@ -2,6 +2,7 @@ import json
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -140,3 +141,17 @@ def test_unexpected_failure_hides_the_details(client: TestClient, use: Use) -> N
 @pytest.mark.parametrize("question", ["", "   ", "x" * (ask.MAX_QUESTION_LENGTH + 1)])
 def test_unusable_questions_are_refused_before_streaming(client: TestClient, question: str) -> None:
     assert client.post("/ask", json={"question": question}).status_code == 422
+
+
+def test_a_question_can_be_kept_to_chosen_documents(
+    client: TestClient,
+    use: Use,
+    library: dict[str, UUID],  # noqa: F811
+) -> None:
+    model = use(QuestionEmbedder(EXPENSES), ScriptedModel("Not there."))
+    body = {"question": "Taxis?", "document_ids": [str(library["policy.pdf"])]}
+    assert client.post("/ask", json=body).status_code == 200
+    prompt = model.received[0][1].content
+    assert "Source: policy.pdf" in prompt
+    assert "handbook.pdf" not in prompt
+    assert client.post("/ask", json={"question": "Hi", "document_ids": []}).status_code == 422

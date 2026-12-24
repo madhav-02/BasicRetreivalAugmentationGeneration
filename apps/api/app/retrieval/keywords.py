@@ -11,6 +11,8 @@ and how rare they are: "GNMT" says far more about what is wanted than "form" doe
 import asyncio
 import re
 import sys
+from collections.abc import Collection
+from uuid import UUID
 
 from sqlalchemy import Float, Uuid, bindparam, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -36,6 +38,7 @@ WITH terms AS (
     SELECT chunks.id, chunks.words
     FROM chunks JOIN documents ON documents.id = chunks.document_id
     WHERE documents.status = 'ready' AND chunks.embedding_model = :model
+    AND (CAST(:documents AS uuid[]) IS NULL OR documents.id = ANY(CAST(:documents AS uuid[])))
 ), matches AS (
     SELECT terms.term, searchable.id, ts_rank(searchable.words, terms.term) AS frequency
     FROM terms JOIN searchable ON searchable.words @@ terms.term
@@ -53,17 +56,27 @@ LIMIT :limit
 
 
 async def search_keywords(
-    session: AsyncSession, question: str, model: str, limit: int = DEFAULT_LIMIT
+    session: AsyncSession,
+    question: str,
+    model: str,
+    limit: int = DEFAULT_LIMIT,
+    documents: Collection[UUID] | None = None,
 ) -> list[Hit]:
     """Up to `limit` passages with words from `question`, best first.
 
     Looks through the same passages as search by meaning: those embedded by `model`, in
-    documents that are ready. The scores of the two searches can't be compared.
+    documents that are ready, and only in `documents` if given. The scores of the
+    two searches can't be compared.
     """
     words = [JOINERS.sub(" ", word) for word in question.split()]
     scores = (
         text(SCORES)
-        .bindparams(bindparam("words", words), model=model, limit=limit)
+        .bindparams(
+            bindparam("words", words),
+            bindparam("documents", None if documents is None else [str(d) for d in documents]),
+            model=model,
+            limit=limit,
+        )
         .columns(id=Uuid, score=Float)
         .subquery()
     )

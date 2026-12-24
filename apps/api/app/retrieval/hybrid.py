@@ -8,7 +8,7 @@ like beats one that only a single search puts slightly higher.
 
 import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from uuid import UUID
 
@@ -48,24 +48,36 @@ def fuse(by_meaning: Sequence[Hit], by_keyword: Sequence[Hit], limit: int) -> li
 
 
 async def search_both(
-    session: AsyncSession, question: str, query_vector: list[float], model: str, limit: int
+    session: AsyncSession,
+    question: str,
+    query_vector: list[float],
+    model: str,
+    limit: int,
+    documents: Collection[UUID] | None = None,
 ) -> list[Hit]:
     """The `limit` passages that best match `question`, whose embedding is `query_vector`."""
     candidates = max(limit, CANDIDATES)
-    by_meaning = await search_chunks(session, query_vector, model, candidates)
-    by_keyword = await search_keywords(session, question, model, candidates)
+    by_meaning = await search_chunks(session, query_vector, model, candidates, documents)
+    by_keyword = await search_keywords(session, question, model, candidates, documents)
     return fuse(by_meaning, by_keyword, limit)
 
 
 async def search_question(
-    session: AsyncSession, embedder: Embedder, question: str, limit: int = DEFAULT_LIMIT
+    session: AsyncSession,
+    embedder: Embedder,
+    question: str,
+    limit: int = DEFAULT_LIMIT,
+    documents: Collection[UUID] | None = None,
 ) -> list[Hit]:
-    """The passages most likely to answer `question`, best first."""
+    """The passages most likely to answer `question`, best first. `documents` narrows the
+    search to those; None means all of them."""
     question = question.strip()
     if not question:
         raise ValueError("Ask a question to search for.")
     embedded = await embedder.embed([question], "query")
-    return await search_both(session, question, embedded.vectors[0], embedder.model, limit)
+    return await search_both(
+        session, question, embedded.vectors[0], embedder.model, limit, documents
+    )
 
 
 async def _main(question: str) -> None:

@@ -44,6 +44,8 @@ MAX_QUESTION_LENGTH = 2000
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     conversation_id: UUID | None = None  # leave out to start a new one
+    # Leave out to search every document.
+    document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=1000)
 
     @field_validator("question")
     @classmethod
@@ -103,7 +105,9 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             yield ServerSentEvent(event="saved", data=saved)
 
             question = await standalone_question(rewriter, body.question, history)
-            passages = await search_question(session, embedder, question)
+            passages = await search_question(
+                session, embedder, question, documents=body.document_ids
+            )
             # Gives the database connection back while the model writes, which is slow.
             await session.commit()
             async for event in stream_answer(model, question, passages):
