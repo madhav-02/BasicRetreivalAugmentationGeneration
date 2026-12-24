@@ -145,4 +145,4 @@ class MessageCitation(Base):
     filename: Mapped[str]
     page_start: Mapped[int | None]
     page_end: Mapped[int | None]
-    text: Mapped[str]
+    text: Mapped[str]  # emptied when the document is deleted

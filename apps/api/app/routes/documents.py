@@ -6,19 +6,28 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from starlette.datastructures import UploadFile
 
-from app.db.models import Document, DocumentStatus
+from app.db.models import Document, DocumentStatus, MessageCitation
 from app.db.session import SessionDep
-from app.ingestion.storage import EmptyFileError, FileTooLargeError, NotAPdfError, save_pdf
+from app.ingestion.storage import (
+    EmptyFileError,
+    FileTooLargeError,
+    NotAPdfError,
+    document_path,
+    save_pdf,
+)
 from app.jobs import ingest
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+NOT_FOUND = HTTPException(404, "This document doesn't exist any more")
+NOT_QUEUED = HTTPException(503, "Indexing could not be started. Try again.")
 
 MAX_FILENAME_LENGTH = 255
 # Room for the form's own boundaries and headers around the file.
@@ -58,6 +67,16 @@ def display_name(filename: str | None) -> str:
     name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(c for c in name if c.isprintable()).strip()
     return name[:MAX_FILENAME_LENGTH] or "Untitled.pdf"
+
+
+async def queue_indexing(document_id: UUID) -> bool:
+    try:
+        # The lock stops two jobs for the same document from running at once.
+        await ingest.configure(lock=str(document_id)).defer_async(document_id=str(document_id))
+    except Exception:
+        logger.exception("Could not queue indexing for document %s", document_id)
+        return False
+    return True
 
 
 @router.post(
@@ -115,16 +134,12 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
         )
         raise HTTPException(409, f"This file was already uploaded as “{existing}”")
 
-    # The lock stops two jobs for the same document from running at once.
-    try:
-        await ingest.configure(lock=str(document.id)).defer_async(document_id=str(document.id))
-    except Exception:
+    if not await queue_indexing(document.id):
         # Without a job the document would wait forever, so forget it. Uploading the file
         # again then works instead of being refused as a duplicate.
-        logger.exception("Could not queue indexing for document %s", document.id)
         await session.execute(delete(Document).where(Document.id == document.id))
         await session.commit()
-        raise HTTPException(503, "Indexing could not be started. Try again.") from None
+        raise NOT_QUEUED
     return DocumentOut.model_validate(document)
 
 
@@ -135,3 +150,57 @@ async def list_documents(session: SessionDep) -> list[DocumentOut]:
         select(Document).order_by(Document.created_at.desc(), Document.id.desc())
     )
     return [DocumentOut.model_validate(d) for d in documents]
+
+
+@router.post(
+    "/{document_id}/retry",
+    responses={
+        404: {"description": "No such document"},
+        409: {"description": "It didn't fail, so there is nothing to retry"},
+        503: {"description": "Indexing could not be started"},
+    },
+)
+async def retry_document(document_id: UUID, session: SessionDep) -> DocumentOut:
+    """Indexes a document that failed again."""
+    # Checked and changed in one step, so clicking twice can't queue it twice.
+    document = await session.scalar(
+        update(Document)
+        .where(Document.id == document_id, Document.status == DocumentStatus.FAILED)
+        .values(status=DocumentStatus.QUEUED, error=None)
+        .returning(Document)
+    )
+    if document is None:
+        if await session.get(Document, document_id) is None:
+            raise NOT_FOUND
+        raise HTTPException(409, "Only a document that failed can be tried again")
+    await session.commit()
+    if not await queue_indexing(document_id):
+        document.status = DocumentStatus.FAILED
+        document.error = "Indexing could not be started."
+        await session.commit()
+        raise NOT_QUEUED
+    return DocumentOut.model_validate(document)
+
+
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"description": "No such document"}},
+)
+async def delete_document(document_id: UUID, session: SessionDep) -> None:
+    """Deletes a document: its file, its passages, and the text quoted from it in chats.
+
+    Answers already written stay, and still name the file they came from. If it is being
+    indexed, that work notices and stops without saving anything.
+    """
+    await session.execute(
+        update(MessageCitation).where(MessageCitation.document_id == document_id).values(text="")
+    )
+    sha256 = await session.scalar(
+        delete(Document).where(Document.id == document_id).returning(Document.sha256)
+    )
+    await session.commit()
+    if sha256 is None:
+        raise NOT_FOUND
+    path = document_path(get_settings().uploads_dir, sha256)
+    await asyncio.to_thread(path.unlink, missing_ok=True)
