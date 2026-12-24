@@ -12,27 +12,32 @@ async function collect(signal = new AbortController().signal) {
   const events: AnswerEvent[] = [];
   let error: Error | null = null;
   try {
-    for await (const event of ask("Why?", signal)) events.push(event);
+    for await (const event of ask("Why?", "c1", signal)) events.push(event);
   } catch (reason) {
     error = reason as Error;
   }
   return { events, error };
 }
 
+const SAVED =
+  'event: saved\ndata: {"conversation_id":"c1","message_id":"m1"}\n\n';
 const TEXT = 'event: text\ndata: {"text":"Because"}\n\n';
 const ANSWER = { text: "Because [1].", found: true, citations: [] };
 
-test("yields the pieces, then the finished answer", async () => {
-  const fetched = reply(`${TEXT}event: done\ndata: ${JSON.stringify(ANSWER)}\n\n`);
+test("yields where it was saved, the pieces, then the finished answer", async () => {
+  const fetched = reply(
+    `${SAVED}${TEXT}event: done\ndata: ${JSON.stringify(ANSWER)}\n\n`,
+  );
   const { events, error } = await collect();
   assert.equal(error, null);
   assert.deepEqual(events, [
+    { type: "saved", conversationId: "c1", messageId: "m1" },
     { type: "text", text: "Because" },
     { type: "done", answer: ANSWER },
   ]);
   const [url, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
   assert.equal(url, "/api/ask");
-  assert.equal(init.body, '{"question":"Why?"}');
+  assert.equal(init.body, '{"question":"Why?","conversation_id":"c1"}');
 });
 
 test("throws the message of an error event, keeping earlier pieces", async () => {

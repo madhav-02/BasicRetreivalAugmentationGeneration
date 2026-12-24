@@ -1,0 +1,42 @@
+/** Reading and deleting saved conversations, through this app's own server. */
+
+import type { Citation } from "./ask.ts";
+import { failure } from "./errors.ts";
+
+export type Conversation = { id: string; title: string; updated_at: string };
+
+export type Message = {
+  id: string;
+  question: string;
+  /** Null if it was stopped or failed before it was finished. */
+  answer: string | null;
+  found: boolean | null;
+  citations: Citation[];
+};
+
+async function request(path: string, method: string, fallback: string) {
+  let response: Response;
+  try {
+    response = await fetch(`/api/conversations${path}`, { method });
+  } catch {
+    throw new Error("Can't reach the app");
+  }
+  if (!response.ok) throw await failure(response, fallback);
+  return response;
+}
+
+export async function listConversations(): Promise<Conversation[]> {
+  const response = await request("", "GET", "Couldn't load your chats");
+  return response.json();
+}
+
+export async function readConversation(id: string): Promise<Message[]> {
+  const path = `/${encodeURIComponent(id)}`;
+  const response = await request(path, "GET", "Couldn't open this chat");
+  return (await response.json()).messages;
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  const path = `/${encodeURIComponent(id)}`;
+  await request(path, "DELETE", "Couldn't delete this chat");
+}

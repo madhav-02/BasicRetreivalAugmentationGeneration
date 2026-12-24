@@ -5,11 +5,13 @@ import { readEvents } from "./sse.ts";
 
 export type Citation = {
   number: number;
-  chunk_id: string;
-  document_id: string;
+  /** Null once the document is deleted. */
+  document_id: string | null;
   filename: string;
   page_start: number | null;
   page_end: number | null;
+  /** The passage that was cited. */
+  text: string;
 };
 
 export type Answer = {
@@ -19,16 +21,20 @@ export type Answer = {
 };
 
 export type AnswerEvent =
+  /** The question is stored. Ask the next one in the same conversation. */
+  | { type: "saved"; conversationId: string; messageId: string }
   | { type: "text"; text: string }
   /** The finished answer. Its text replaces the pieces shown so far. */
   | { type: "done"; answer: Answer };
 
 /**
- * Yields the pieces of the answer, then the finished answer. Throws an Error with a
+ * Yields where the question was saved, the pieces of the answer, then the finished answer.
+ * Leave `conversationId` null to start a new conversation. Throws an Error with a
  * message for the user if anything goes wrong, or an AbortError if `signal` stops it.
  */
 export async function* ask(
   question: string,
+  conversationId: string | null,
   signal: AbortSignal,
 ): AsyncGenerator<AnswerEvent> {
   let response: Response;
@@ -36,7 +42,7 @@ export async function* ask(
     response = await fetch("/api/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, conversation_id: conversationId }),
       signal,
     });
   } catch (error) {
@@ -60,7 +66,14 @@ export async function* ask(
       throw new Error("The answer stopped before it was finished. Try again.");
     }
     const { event, data } = next.value;
-    if (event === "text") {
+    if (event === "saved") {
+      const { conversation_id, message_id } = JSON.parse(data);
+      yield {
+        type: "saved",
+        conversationId: conversation_id,
+        messageId: message_id,
+      };
+    } else if (event === "text") {
       yield { type: "text", text: JSON.parse(data).text };
     } else if (event === "done") {
       yield { type: "done", answer: JSON.parse(data) };
