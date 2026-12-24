@@ -7,17 +7,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Answer, ask, type Citation, pageLabel } from "@/lib/ask";
+import { ask, type Citation, pageLabel } from "@/lib/ask";
+import { readConversation } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 
 const MAX_QUESTION_LENGTH = 2000; // the API's limit
 
 type Exchange = {
+  key: string;
   question: string;
   text: string;
-  answer: Answer | null;
+  citations: Citation[];
+  state: "writing" | "done" | "unfinished";
   error: string | null;
-  stopped: boolean;
 };
 
 function Sources({ citations }: { citations: Citation[] }) {
@@ -39,44 +41,136 @@ function Sources({ citations }: { citations: Citation[] }) {
   );
 }
 
-export function Ask() {
-  const [question, setQuestion] = useState("");
-  const [exchange, setExchange] = useState<Exchange | null>(null);
-  const [asking, setAsking] = useState(false);
-  const request = useRef<AbortController | null>(null);
+function ExchangeView({ exchange }: { exchange: Exchange }) {
+  const { question, text, citations, state, error } = exchange;
+  return (
+    <article className="flex flex-col gap-3" aria-busy={state === "writing"}>
+      <h2 className="font-semibold wrap-anywhere whitespace-pre-wrap">
+        {question}
+      </h2>
+      <div aria-live="polite" className="flex flex-col gap-3">
+        {text !== "" && (
+          <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
+            {text}
+          </p>
+        )}
+        {state === "writing" && text === "" && (
+          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+            Searching your documents…
+          </p>
+        )}
+        {state === "unfinished" && error === null && (
+          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+            {text === "" ? "This wasn't answered." : "This answer isn't complete."}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        {citations.length > 0 && <Sources citations={citations} />}
+      </div>
+    </article>
+  );
+}
 
-  // Leaving the page stops the answer.
+/** One conversation. `openId` is read when it first appears; null starts a new one. */
+export function Chat({
+  openId,
+  onSaved,
+}: {
+  openId: string | null;
+  onSaved: (id: string) => void;
+}) {
+  const [question, setQuestion] = useState("");
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [loading, setLoading] = useState(openId !== null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const conversation = useRef(openId);
+  const request = useRef<AbortController | null>(null);
+  const end = useRef<HTMLDivElement | null>(null);
+
+  // Leaving this conversation stops the answer.
   useEffect(() => () => request.current?.abort(), []);
+
+  useEffect(() => {
+    const id = conversation.current;
+    if (id === null) return;
+    let left = false;
+    readConversation(id)
+      .then((messages) => {
+        if (left) return;
+        setExchanges(
+          messages.map((message) => ({
+            key: message.id,
+            question: message.question,
+            text: message.answer ?? "",
+            citations: message.citations,
+            state: message.answer === null ? "unfinished" : "done",
+            error: null,
+          })),
+        );
+      })
+      .catch((reason) => {
+        if (!left) setLoadError(messageOf(reason));
+      })
+      .finally(() => {
+        if (!left) setLoading(false);
+      });
+    return () => {
+      left = true;
+    };
+  }, []);
+
+  // Show the newest question when a chat is opened, and when one is asked.
+  useEffect(() => {
+    if (exchanges.length > 0) end.current?.scrollIntoView({ block: "nearest" });
+  }, [exchanges.length]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const asked = question.trim();
-    if (asked === "" || asking) return;
+    if (asked === "" || asking || loading) return;
 
     const controller = new AbortController();
     request.current = controller;
+    const key = `new-${exchanges.length}`;
     const update = (change: (current: Exchange) => Partial<Exchange>) =>
-      setExchange((current) => current && { ...current, ...change(current) });
+      setExchanges((all) =>
+        all.map((e) => (e.key === key ? { ...e, ...change(e) } : e)),
+      );
 
     setAsking(true);
-    setExchange({
-      question: asked,
-      text: "",
-      answer: null,
-      error: null,
-      stopped: false,
-    });
+    setQuestion("");
+    setExchanges((all) => [
+      ...all,
+      {
+        key,
+        question: asked,
+        text: "",
+        citations: [],
+        state: "writing",
+        error: null,
+      },
+    ]);
     try {
-      for await (const part of ask(asked, controller.signal)) {
-        if (part.type === "text") {
+      const parts = ask(asked, conversation.current, controller.signal);
+      for await (const part of parts) {
+        if (part.type === "saved") {
+          conversation.current = part.conversationId;
+          onSaved(part.conversationId);
+        } else if (part.type === "text") {
           update((current) => ({ text: current.text + part.text }));
         } else {
-          update(() => ({ text: part.answer.text, answer: part.answer }));
+          const { text, citations } = part.answer;
+          update(() => ({ text, citations, state: "done" }));
         }
       }
     } catch (reason) {
-      if (controller.signal.aborted) update(() => ({ stopped: true }));
-      else update(() => ({ error: messageOf(reason) }));
+      const error = controller.signal.aborted ? null : messageOf(reason);
+      update(() => ({ state: "unfinished", error }));
     } finally {
       setAsking(false);
     }
@@ -94,14 +188,34 @@ export function Ask() {
     "self-end rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background disabled:opacity-60";
 
   return (
-    <section aria-label="Ask a question" className="flex flex-col gap-6">
-      <form onSubmit={submit} className="flex flex-col gap-2">
+    <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col gap-6">
+      {loading && <p className="text-sm text-neutral-500">Opening chat…</p>}
+      {loadError && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {loadError}
+        </p>
+      )}
+      {!loading && !loadError && exchanges.length === 0 && (
+        <p className="text-neutral-600 dark:text-neutral-400">
+          Answers come only from your documents, with the pages they came from.
+        </p>
+      )}
+      <div className="flex flex-col gap-10">
+        {exchanges.map((exchange) => (
+          <ExchangeView key={exchange.key} exchange={exchange} />
+        ))}
+        <div ref={end} className="scroll-mb-48" />
+      </div>
+      <form
+        onSubmit={submit}
+        className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background py-4"
+      >
         <label htmlFor="question" className="text-sm font-medium">
-          Your question
+          {exchanges.length === 0 ? "Your question" : "Ask a follow-up"}
         </label>
         <textarea
           id="question"
-          rows={3}
+          rows={2}
           maxLength={MAX_QUESTION_LENGTH}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
@@ -121,44 +235,13 @@ export function Ask() {
           <button
             key="ask"
             type="submit"
-            disabled={question.trim() === ""}
+            disabled={question.trim() === "" || loading}
             className={button}
           >
             Ask
           </button>
         )}
       </form>
-
-      {exchange && (
-        <article className="flex flex-col gap-3" aria-busy={asking}>
-          <h2 className="font-semibold wrap-anywhere">{exchange.question}</h2>
-          <div aria-live="polite" className="flex flex-col gap-3">
-            {exchange.text !== "" && (
-              <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
-                {exchange.text}
-              </p>
-            )}
-            {asking && exchange.text === "" && (
-              <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                Searching your documents…
-              </p>
-            )}
-            {exchange.stopped && (
-              <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                Stopped. This answer isn&apos;t complete.
-              </p>
-            )}
-            {exchange.error && (
-              <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-                {exchange.error}
-              </p>
-            )}
-            {exchange.answer && exchange.answer.citations.length > 0 && (
-              <Sources citations={exchange.answer.citations} />
-            )}
-          </div>
-        </article>
-      )}
     </section>
   );
 }

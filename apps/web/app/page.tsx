@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Ask } from "@/components/ask";
-import { Documents } from "@/components/documents";
+import { Workspace } from "@/components/workspace";
 import { checkConnection, type Connection } from "@/lib/health";
 
 const STATUS: Record<Connection, { label: string; dot: string }> = {
@@ -29,19 +28,22 @@ async function ApiStatus() {
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Ask your documents
-      </h1>
-      <p className="text-neutral-600 dark:text-neutral-400">
-        Answers come only from the PDFs below, with the pages they came from.
-      </p>
-      <Ask />
-      <Documents />
-      <Suspense
-        fallback={<Status label="Checking connection…" dot="bg-neutral-400" />}
-      >
-        <ApiStatus />
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-8">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Ask your documents
+        </h1>
+        <Suspense
+          fallback={
+            <Status label="Checking connection…" dot="bg-neutral-400" />
+          }
+        >
+          <ApiStatus />
+        </Suspense>
+      </header>
+      {/* Which chat is open comes from the address, known only in the browser. */}
+      <Suspense>
+        <Workspace />
       </Suspense>
     </main>
   );
