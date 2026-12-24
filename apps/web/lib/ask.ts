@@ -100,7 +100,7 @@ export function placeLabel({
   page_start,
   page_end,
   headings,
-}: Citation): string | null {
+}: Pick<Citation, "page_start" | "page_end" | "headings">): string | null {
   if (page_start === null) return headings.join(" > ") || null;
   return page_end === null || page_end === page_start
     ? `page ${page_start}`
