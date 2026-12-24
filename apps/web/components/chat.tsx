@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -81,6 +82,14 @@ function ExchangeView({ exchange }: { exchange: Exchange }) {
           initialHelpful={exchange.helpful}
           initialNote={exchange.note}
         />
+      )}
+      {state !== "writing" && exchange.messageId !== null && (
+        <Link
+          href={`/answers/${exchange.messageId}`}
+          className="self-start text-sm text-neutral-600 underline underline-offset-2 dark:text-neutral-400"
+        >
+          How was this answered?
+        </Link>
       )}
     </article>
   );

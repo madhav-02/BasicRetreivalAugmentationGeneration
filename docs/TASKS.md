@@ -79,7 +79,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 ## Phase 5: Hardening
 
 - [x] **5.1 Traces.** Save question, candidates, scores, timings, tokens, cost and versions. *Check:* every answer has a trace.
-- [ ] **5.2 Trace page.** Show why an answer came out the way it did. *Check:* a wrong answer can be diagnosed from the page.
+- [x] **5.2 Trace page.** Show why an answer came out the way it did. *Check:* a wrong answer can be diagnosed from the page.
 - [ ] **5.3 Structured logs.** Request IDs across API and worker, with no keys or document text. *Check:* follow one upload through the logs.
 - [ ] **5.4 Spending cap.** Daily limit checked before every paid call. *Check:* calls are refused at the limit with a clear message.
 - [ ] **5.5 [You] Provider limits.** Set spending limits in the provider consoles where available. *Check:* you confirm.
