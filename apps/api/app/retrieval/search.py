@@ -8,6 +8,7 @@ speed is only worth adding if measured search time grows past 200 ms.
 import asyncio
 import sys
 from dataclasses import dataclass
+from typing import Self
 from uuid import UUID
 
 from sqlalchemy import select
@@ -30,8 +31,29 @@ class Hit:
     headings: list[str]
     page_start: int | None
     page_end: int | None
-    # Cosine similarity: 1 means the same direction (same meaning), 0 means unrelated.
+    # How well it matched. In a search by meaning this is cosine similarity: 1 means the
+    # same direction (same meaning), 0 means unrelated.
     score: float
+
+    @classmethod
+    def of(cls, chunk: Chunk, filename: str, score: float) -> Self:
+        return cls(
+            chunk_id=chunk.id,
+            document_id=chunk.document_id,
+            filename=filename,
+            text=chunk.text,
+            headings=chunk.headings,
+            page_start=chunk.page_start,
+            page_end=chunk.page_end,
+            score=score,
+        )
+
+    def describe(self, rank: int) -> str:
+        """Two lines for trying a search out in the terminal."""
+        where = " > ".join(self.headings) or "(no heading)"
+        preview = " ".join(self.text.split())[:160]
+        source = f"{self.filename}, page {self.page_start}, {where}"
+        return f"{rank}. {self.score:.3f}  {source}\n   {preview}"
 
 
 async def search_chunks(
@@ -50,19 +72,7 @@ async def search_chunks(
         .order_by(distance, Chunk.id)
         .limit(limit)
     )
-    return [
-        Hit(
-            chunk_id=chunk.id,
-            document_id=chunk.document_id,
-            filename=filename,
-            text=chunk.text,
-            headings=chunk.headings,
-            page_start=chunk.page_start,
-            page_end=chunk.page_end,
-            score=1 - float(distance_value),
-        )
-        for chunk, filename, distance_value in rows
-    ]
+    return [Hit.of(chunk, filename, 1 - float(d)) for chunk, filename, d in rows]
 
 
 async def search_question(
@@ -86,10 +96,7 @@ async def _main(question: str) -> None:
     if not hits:
         print("No passages found. Upload a document and wait until it is ready.")
     for rank, hit in enumerate(hits, 1):
-        where = " > ".join(hit.headings) or "(no heading)"
-        preview = " ".join(hit.text.split())[:160]
-        print(f"{rank}. {hit.score:.3f}  {hit.filename}, page {hit.page_start}, {where}")
-        print(f"   {preview}")
+        print(hit.describe(rank))
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@ Breakdown of [PLAN.md](PLAN.md). Tasks run top to bottom, and each is one small 
 
 Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 
-- [ ] **3.1 Keyword search.** Postgres full-text index and query. *Check:* exact names and codes are found.
+- [x] **3.1 Keyword search.** Postgres full-text index and query. *Check:* exact names and codes are found.
 - [ ] **3.2 Hybrid merge. [$]** Combine both searches with rank fusion. *Check:* fusion tests pass; score compared with baseline.
 - [ ] **3.3 Reranking. [$]** Rerank 40 candidates, keep 8, and fall back to the merged order if the reranker fails. *Check:* fallback test passes; score compared.
 - [ ] **3.4 Follow-up rewriting. [$]** Turn "what about the second one?" into a full question. *Check:* follow-up questions added to the evals and scored.
