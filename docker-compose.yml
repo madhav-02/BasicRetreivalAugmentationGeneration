@@ -101,6 +101,7 @@ services:
       PGUSER: rag
       PGDATABASE: rag
       PGPASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+      BACKUPS_KEPT: ${BACKUPS_KEPT:-7}
       # So that 3 in the morning is yours. "make up" fills it in.
       TZ: ${TZ:-UTC}
     volumes:
