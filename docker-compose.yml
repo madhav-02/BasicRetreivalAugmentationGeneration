@@ -92,6 +92,33 @@ services:
       start_interval: 2s
     restart: unless-stopped
 
+  # Copies the database and your files to data/backups every night (see scripts/backup.sh).
+  backup:
+    image: pgvector/pgvector:1.0.0-pg18 # the same as the database, so their versions match
+    command: ["bash", "/backup.sh", "watch"]
+    environment:
+      PGHOST: db
+      PGUSER: rag
+      PGDATABASE: rag
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+      # So that 3 in the morning is yours. "make up" fills it in.
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro
+      - ./data/uploads:/data/uploads:ro
+      - ./data/evals:/data/evals:ro
+      - ./data/backups:/data/backups
+    logging: *logging
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "grep", "-q", "ok", "/tmp/backup-status"]
+      interval: 60s
+      start_period: 10s
+      start_interval: 1s
+    restart: unless-stopped
+
   web:
     build: apps/web
     image: rag-web

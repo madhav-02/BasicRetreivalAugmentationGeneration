@@ -1,9 +1,10 @@
-.PHONY: up down db logs scorecard traps check check-api check-web check-worker
+.PHONY: up down db backup logs scorecard traps check check-api check-web check-worker
 
 # Build and start everything, and wait until it is healthy
 up:
-	mkdir -p data/uploads
-	docker compose up --build --detach --wait db api worker web
+	mkdir -p data/uploads data/evals data/backups
+	TZ="$${TZ:-$$(readlink /etc/localtime | sed 's|.*zoneinfo/||')}" \
+		docker compose up --build --detach --wait db api worker web backup
 
 # Stop everything; your data is kept
 down:
@@ -12,6 +13,10 @@ down:
 # Only the database, which the API tests need
 db:
 	docker compose up --detach --wait db
+
+# Copy the database and your files to data/backups now, as well as every night
+backup:
+	docker compose exec backup bash /backup.sh
 
 # What the app has been doing. With ID=... only what belongs to that request, document or answer
 logs:

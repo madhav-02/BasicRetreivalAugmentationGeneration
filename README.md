@@ -20,6 +20,8 @@ Open http://localhost:3000. `make down` stops everything and keeps your data.
 
 The app spends at most $1 a day on Voyage. To change that, set `DAILY_SPEND_LIMIT_USD` in `.env` and run `make up` again.
 
+Every night at 3, or as soon as the computer is awake after that, the database and your files are copied to `data/backups`. `make backup` makes a copy right away. They are on the same disk as the app, so copy that folder somewhere else too if losing the computer would matter.
+
 The database password is set when the database is first created. Changing it in `.env` later does not change the database.
 
 ## Develop
