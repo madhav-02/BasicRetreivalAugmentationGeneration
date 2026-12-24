@@ -122,6 +122,12 @@ async def _timed_answer(
 
 async def _save_trace(session: AsyncSession, message_id: UUID, trace: Trace) -> None:
     """Never fails: an answer is worth more than the record of how it was made."""
+    logger.info(
+        "Question %s %s",
+        message_id,
+        trace.outcome,
+        extra={"fields": {**trace.timings_ms, "tokens": trace.tokens}},
+    )
     # Shielded, because this also runs when you stop an answer, which cancels everything else.
     with anyio.move_on_after(TRACE_TIMEOUT_SECONDS, shield=True):
         try:
@@ -151,6 +157,11 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             history = await load_history(session, message)
             await session.commit()
             saved = SavedOut(conversation_id=message.conversation_id, message_id=message.id)
+            logger.info(
+                "Question %s asked",
+                saved.message_id,
+                extra={"fields": {"conversation": saved.conversation_id}},
+            )
             yield ServerSentEvent(event="saved", data=saved)
 
             trace = Trace(document_ids=body.document_ids)
@@ -211,7 +222,8 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
         yield ServerSentEvent(event="error", data={"message": message_text})
     except (EmbeddingError, ModelError) as error:
         # These messages are written for the user and never contain secrets.
-        logger.warning("Question failed: %s", error)
+        # Not in the log, though, where nothing a provider replied belongs.
+        logger.warning("Question failed: %s", type(error).__name__)
         yield ServerSentEvent(event="error", data={"message": str(error)})
     except Exception:
         logger.exception("Question failed unexpectedly")

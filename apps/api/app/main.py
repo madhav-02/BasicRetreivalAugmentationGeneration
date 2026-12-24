@@ -5,9 +5,13 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.jobs import job_app
+from app.logs import configure_logging
+from app.request_log import RequestLogMiddleware
 from app.routes import ask, conversations, documents, health, traces
 from app.security import LocalOnlyMiddleware
 from app.settings import get_settings
+
+configure_logging("api")
 
 
 @asynccontextmanager
@@ -26,6 +30,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="RAG API", lifespan=lifespan)
 app.add_middleware(LocalOnlyMiddleware)
+# Added last, so it runs first and also sees the requests that are refused.
+app.add_middleware(RequestLogMiddleware)
 app.include_router(health.router)
 app.include_router(documents.router)
 app.include_router(ask.router)

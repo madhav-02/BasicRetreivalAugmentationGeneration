@@ -101,7 +101,9 @@ def _convert(path: Path, kind: str) -> "DoclingDocument":
     if result.status is not ConversionStatus.SUCCESS:
         # A partly read document would give confident answers with pages missing.
         details = "; ".join(e.error_message for e in result.errors)
-        logger.error("Docling returned %s: %s", result.status.value, details)
+        # Not the details, which could quote the document.
+        parts = sorted({e.module_name for e in result.errors})
+        logger.error("Docling returned %s in %s", result.status.value, ", ".join(parts))
         if "password" in details.lower():
             raise ParsingError(
                 f"This {kind} is password protected. Remove the password and try again"
