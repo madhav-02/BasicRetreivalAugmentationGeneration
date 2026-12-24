@@ -1,0 +1,135 @@
+from collections.abc import Iterator
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+
+from app.conversations import MAX_TITLE_LENGTH, make_title
+from app.generation.llm import ModelError
+from app.main import app
+from app.settings import get_settings
+from tests.test_answer import ScriptedModel
+from tests.test_ask import REWRITER, BrokenMidway, Use, parse, use
+from tests.test_hybrid import QuestionEmbedder
+from tests.test_search import EXPENSES, library
+
+__all__ = ["library", "use"]  # fixtures, used by name
+
+pytestmark = pytest.mark.usefixtures("library", "clean")
+
+
+def run_sql(statement: str) -> None:
+    engine = create_engine(get_settings().database_url)
+    with engine.begin() as connection:
+        connection.execute(text(statement))
+    engine.dispose()
+
+
+@pytest.fixture
+def clean(database: None) -> Iterator[None]:
+    yield
+    run_sql("TRUNCATE conversations CASCADE")
+
+
+def ask(client: TestClient, question: str, conversation_id: str | None = None) -> dict[str, Any]:
+    """Asks, and returns the ids the question was saved under."""
+    body = {"question": question, "conversation_id": conversation_id}
+    [(name, saved), *_] = parse(client.post("/ask", json=body).text)
+    assert name == "saved"
+    return saved
+
+
+def read(client: TestClient, conversation_id: str) -> dict[str, Any]:
+    response = client.get(f"/conversations/{conversation_id}")
+    assert response.status_code == 200
+    result: dict[str, Any] = response.json()
+    return result
+
+
+def test_a_conversation_survives_a_restart(use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    with TestClient(app) as client:
+        saved = ask(client, "What about taxis?")
+    with TestClient(app) as restarted:
+        conversation = read(restarted, saved["conversation_id"])
+    assert conversation["title"] == "What about taxis?"
+    [message] = conversation["messages"]
+    assert message["id"] == saved["message_id"]
+    assert (message["question"], message["answer"]) == ("What about taxis?", "Up to $45 [1].")
+    assert message["found"] is True
+    [citation] = message["citations"]
+    assert (citation["number"], citation["filename"]) == (1, "handbook.pdf")
+    assert (citation["page_start"], citation["text"]) == (2, "Taxis up to $45")
+
+
+def test_a_follow_up_is_understood_from_the_conversation(client: TestClient, use: Use) -> None:
+    embedder = QuestionEmbedder(EXPENSES)
+    model = use(embedder, ScriptedModel("Up to $45 [1]."))
+    saved = ask(client, "Which trips are paid?")
+    assert REWRITER.received == []  # nothing came before it
+    assert (
+        ask(client, "And taxis?", saved["conversation_id"])["conversation_id"]
+        == (saved["conversation_id"])
+    )
+    [rewriting] = REWRITER.received
+    assert "User: Which trips are paid?" in rewriting[1].content
+    assert embedder.calls[-1][0] == ["What can I claim for taxis?"]
+    assert "Question: What can I claim for taxis?" in model.received[-1][1].content
+    messages = read(client, saved["conversation_id"])["messages"]
+    assert [m["question"] for m in messages] == ["Which trips are paid?", "And taxis?"]
+
+
+def test_a_failed_answer_keeps_the_question_but_is_not_history(
+    client: TestClient, use: Use
+) -> None:
+    use(QuestionEmbedder(EXPENSES), BrokenMidway(ModelError("Lost the connection")))
+    saved = ask(client, "Taxis?")
+    [message] = read(client, saved["conversation_id"])["messages"]
+    assert (message["question"], message["answer"], message["citations"]) == ("Taxis?", None, [])
+    ask(client, "Taxis?", saved["conversation_id"])
+    assert REWRITER.received == []
+
+
+def test_the_last_used_conversation_is_listed_first(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Yes [1]."))
+    first = ask(client, "First?")["conversation_id"]
+    second = ask(client, "Second?")["conversation_id"]
+    assert [c["id"] for c in client.get("/conversations").json()] == [second, first]
+    ask(client, "More?", first)
+    assert [c["id"] for c in client.get("/conversations").json()] == [first, second]
+
+
+def test_deleting_removes_one_conversation(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Yes [1]."))
+    doomed, kept = (ask(client, q)["conversation_id"] for q in ("Bye?", "Stay?"))
+    assert client.delete(f"/conversations/{doomed}").status_code == 204
+    assert client.get(f"/conversations/{doomed}").status_code == 404
+    assert client.delete(f"/conversations/{doomed}").status_code == 404
+    assert [c["id"] for c in client.get("/conversations").json()] == [kept]
+
+
+def test_asking_in_a_deleted_conversation_says_so(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("unused"))
+    body = {"question": "Hello?", "conversation_id": str(uuid4())}
+    [(name, data)] = parse(client.post("/ask", json=body).text)
+    assert name == "error"
+    assert "was deleted" in data["message"]
+
+
+def test_an_answer_outlives_its_document(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    saved = ask(client, "Taxis?")
+    run_sql("DELETE FROM documents")
+    [message] = read(client, saved["conversation_id"])["messages"]
+    [citation] = message["citations"]
+    assert (citation["document_id"], citation["filename"]) == (None, "handbook.pdf")
+
+
+def test_titles_are_short_and_on_one_line() -> None:
+    assert make_title(" How much\nleave? ") == "How much leave?"
+    title = make_title("word " * 50)
+    assert title.endswith("word…")
+    assert len(title) <= MAX_TITLE_LENGTH
+    assert len(make_title("x" * 500)) == MAX_TITLE_LENGTH

@@ -1,6 +1,10 @@
 """Answers a question, streaming the answer to the browser as server-sent events.
 
+The question and its answer are saved in a conversation, and a follow-up is first rewritten
+as a full question using what was said before.
+
 The browser receives, in order:
+- one `saved` event with the ids of the conversation and the message;
 - `text` events, each with the next piece of the answer, citations already renumbered;
 - one `done` event with the finished answer, its citations and token counts. Its text
   replaces the pieces shown so far;
@@ -17,10 +21,18 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.conversations import (
+    ConversationNotFoundError,
+    load_history,
+    save_answer,
+    save_question,
+)
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.generation.answer import AnswerDone, AnswerText, stream_answer
 from app.generation.llm import ChatModel, ModelError, OllamaModel
+from app.generation.rewrite import rewrite_model, standalone_question
 from app.retrieval.hybrid import search_question
+from app.routes.conversations import CitationOut
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +43,7 @@ MAX_QUESTION_LENGTH = 2000
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
+    conversation_id: UUID | None = None  # leave out to start a new one
 
     @field_validator("question")
     @classmethod
@@ -41,13 +54,9 @@ class Question(BaseModel):
         return value
 
 
-class CitationOut(BaseModel):
-    number: int
-    chunk_id: UUID
-    document_id: UUID
-    filename: str
-    page_start: int | None
-    page_end: int | None
+class SavedOut(BaseModel):
+    conversation_id: UUID
+    message_id: UUID
 
 
 class AnswerOut(BaseModel):
@@ -68,35 +77,53 @@ def make_model() -> AbstractAsyncContextManager[ChatModel]:
     return OllamaModel.from_settings()
 
 
+def make_rewriter() -> AbstractAsyncContextManager[ChatModel]:
+    """Replaced in tests, like the model."""
+    return rewrite_model()
+
+
 @router.post(
     "/ask",
     response_class=EventSourceResponse,
-    responses={200: {"description": "Server-sent events: text, then done or error"}},
+    responses={200: {"description": "Server-sent events: saved, text, then done or error"}},
 )
 async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent]:
     try:
         async with (
             make_embedder() as embedder,
             make_model() as model,
-            AsyncSession(request.app.state.engine) as session,
+            make_rewriter() as rewriter,
+            AsyncSession(request.app.state.engine, expire_on_commit=False) as session,
         ):
-            passages = await search_question(session, embedder, body.question)
-            async for event in stream_answer(model, body.question, passages):
+            # Saved first, so the question isn't lost if answering it fails or is stopped.
+            message = await save_question(session, body.question, body.conversation_id)
+            history = await load_history(session, message)
+            await session.commit()
+            saved = SavedOut(conversation_id=message.conversation_id, message_id=message.id)
+            yield ServerSentEvent(event="saved", data=saved)
+
+            question = await standalone_question(rewriter, body.question, history)
+            passages = await search_question(session, embedder, question)
+            # Gives the database connection back while the model writes, which is slow.
+            await session.commit()
+            async for event in stream_answer(model, question, passages):
                 if isinstance(event, AnswerText):
                     yield ServerSentEvent(event="text", data={"text": event.text})
                 elif isinstance(event, AnswerDone):
                     answer = event.answer
+                    await save_answer(session, message.id, answer, model.model)
+                    await session.commit()
                     done = AnswerOut(
                         text=answer.text,
                         found=answer.found,
                         citations=[
                             CitationOut(
                                 number=c.number,
-                                chunk_id=c.passage.chunk_id,
                                 document_id=c.passage.document_id,
                                 filename=c.passage.filename,
                                 page_start=c.passage.page_start,
                                 page_end=c.passage.page_end,
+                                text=c.passage.text,
                             )
                             for c in answer.citations
                         ],
@@ -104,6 +131,9 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
                         output_tokens=answer.output_tokens,
                     )
                     yield ServerSentEvent(event="done", data=done)
+    except ConversationNotFoundError:
+        message_text = "This conversation was deleted. Start a new one."
+        yield ServerSentEvent(event="error", data={"message": message_text})
     except (EmbeddingError, ModelError) as error:
         # These messages are written for the user and never contain secrets.
         logger.warning("Question failed: %s", error)

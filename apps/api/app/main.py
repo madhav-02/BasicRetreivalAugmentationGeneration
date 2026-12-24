@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.jobs import job_app
-from app.routes import ask, documents, health
+from app.routes import ask, conversations, documents, health
 from app.security import LocalOnlyMiddleware
 from app.settings import get_settings
 
@@ -29,3 +29,4 @@ app.add_middleware(LocalOnlyMiddleware)
 app.include_router(health.router)
 app.include_router(documents.router)
 app.include_router(ask.router)
+app.include_router(conversations.router)

@@ -65,7 +65,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 
 ## Phase 4: Product experience
 
-- [ ] **4.1 Chat storage.** Tables and endpoints for conversations, messages and citations. *Check:* a chat survives a restart.
+- [x] **4.1 Chat storage.** Tables and endpoints for conversations, messages and citations. *Check:* a chat survives a restart.
 - [ ] **4.2 Chat interface. [$]** Conversation sidebar, new chat, delete, stop button. *Check:* browser test of each.
 - [ ] **4.3 Safe Markdown.** Formatted answers with unsafe HTML, remote images and links blocked. *Check:* a malicious sample does nothing.
 - [ ] **4.4 Document list.** Status, errors, retry and delete. *Check:* deleted content can no longer be retrieved, and its file is gone.

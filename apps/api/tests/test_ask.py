@@ -15,6 +15,7 @@ from tests.test_hybrid import QuestionEmbedder
 from tests.test_search import EXPENSES, library  # noqa: F401
 
 Event = tuple[str, dict[str, Any]]
+REWRITER = ScriptedModel("What can I claim for taxis?")
 Use = Callable[[QuestionEmbedder | Exception, ScriptedModel], ScriptedModel]
 
 
@@ -52,7 +53,14 @@ def use(monkeypatch: pytest.MonkeyPatch) -> Use:
             yield model
 
         monkeypatch.setattr(ask, "make_embedder", make_embedder)
+
+        @asynccontextmanager
+        async def make_rewriter() -> AsyncIterator[ScriptedModel]:
+            yield REWRITER
+
         monkeypatch.setattr(ask, "make_model", make_model)
+        monkeypatch.setattr(ask, "make_rewriter", make_rewriter)
+        REWRITER.received.clear()
         return model
 
     return setup
@@ -61,6 +69,9 @@ def use(monkeypatch: pytest.MonkeyPatch) -> Use:
 def post(client: TestClient, question: str) -> tuple[int, str, list[Event]]:
     response = client.post("/ask", json={"question": question})
     events = parse(response.text) if response.status_code == 200 else []
+    # Every question is saved before anything else, which test_conversations.py checks.
+    if events and events[0][0] == "saved":
+        events = events[1:]
     return response.status_code, response.headers.get("content-type", ""), events
 
 
