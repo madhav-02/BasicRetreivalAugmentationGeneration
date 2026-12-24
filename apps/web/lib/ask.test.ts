@@ -21,17 +21,19 @@ async function collect(signal = new AbortController().signal) {
 
 const SAVED =
   'event: saved\ndata: {"conversation_id":"c1","message_id":"m1"}\n\n';
+const STATUS = 'event: status\ndata: {"message":"Waiting…"}\n\n';
 const TEXT = 'event: text\ndata: {"text":"Because"}\n\n';
 const ANSWER = { text: "Because [1].", found: true, citations: [] };
 
 test("yields where it was saved, the pieces, then the finished answer", async () => {
   const fetched = reply(
-    `${SAVED}${TEXT}event: done\ndata: ${JSON.stringify(ANSWER)}\n\n`,
+    `${SAVED}${STATUS}${TEXT}event: done\ndata: ${JSON.stringify(ANSWER)}\n\n`,
   );
   const { events, error } = await collect();
   assert.equal(error, null);
   assert.deepEqual(events, [
     { type: "saved", conversationId: "c1", messageId: "m1" },
+    { type: "status", message: "Waiting…" },
     { type: "text", text: "Because" },
     { type: "done", answer: ANSWER },
   ]);

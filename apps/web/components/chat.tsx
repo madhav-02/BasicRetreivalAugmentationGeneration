@@ -25,6 +25,8 @@ type Exchange = {
   citations: Citation[];
   state: "writing" | "done" | "unfinished";
   error: string | null;
+  /** What is going on, for as long as there is no text yet. */
+  status: string;
   helpful: boolean | null;
   note: string;
 };
@@ -61,7 +63,7 @@ function ExchangeView({ exchange }: { exchange: Exchange }) {
         {text !== "" && <AnswerText text={text} />}
         {state === "writing" && text === "" && (
           <p className="text-sm text-neutral-600 dark:text-neutral-400">
-            Searching your documents…
+            {exchange.status}
           </p>
         )}
         {state === "unfinished" && error === null && (
@@ -136,6 +138,7 @@ export function Chat({
             citations: message.citations,
             state: message.answer === null ? "unfinished" : "done",
             error: null,
+            status: "",
             helpful: message.helpful,
             note: message.feedback_note ?? "",
           })),
@@ -182,6 +185,7 @@ export function Chat({
         citations: [],
         state: "writing",
         error: null,
+        status: "Searching your documents…",
         helpful: null,
         note: "",
       },
@@ -198,6 +202,8 @@ export function Chat({
           conversation.current = part.conversationId;
           update(() => ({ messageId: part.messageId }));
           onSaved(part.conversationId);
+        } else if (part.type === "status") {
+          update(() => ({ status: part.message }));
         } else if (part.type === "text") {
           update((current) => ({ text: current.text + part.text }));
         } else {

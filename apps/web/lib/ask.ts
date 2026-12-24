@@ -25,6 +25,8 @@ export type Answer = {
 export type AnswerEvent =
   /** The question is stored. Ask the next one in the same conversation. */
   | { type: "saved"; conversationId: string; messageId: string }
+  /** What is going on, for as long as there is no text yet. */
+  | { type: "status"; message: string }
   | { type: "text"; text: string }
   /** The finished answer. Its text replaces the pieces shown so far. */
   | { type: "done"; answer: Answer };
@@ -81,6 +83,8 @@ export async function* ask(
         conversationId: conversation_id,
         messageId: message_id,
       };
+    } else if (event === "status") {
+      yield { type: "status", message: JSON.parse(data).message };
     } else if (event === "text") {
       yield { type: "text", text: JSON.parse(data).text };
     } else if (event === "done") {
