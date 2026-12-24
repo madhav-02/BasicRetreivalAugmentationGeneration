@@ -1,4 +1,4 @@
-"""Turns an uploaded PDF into searchable passages: read, split, embed, store.
+"""Turns an uploaded file into searchable passages: read, split, embed, store.
 
 Safe to run again on the same document. A document's passages are replaced in one
 transaction, so a crash part way through never leaves it half indexed.
@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.db.models import Chunk, Document, DocumentStatus
 from app.embeddings import Embedder
 from app.ingestion.chunking import chunk_blocks
-from app.ingestion.parsing import ParsedDocument, ParsingError, parse_pdf
+from app.ingestion.parsing import ParsedDocument, ParsingError
+from app.ingestion.reading import parse_document
 from app.ingestion.storage import document_path
 from app.settings import get_settings
 
@@ -29,7 +30,7 @@ async def ingest_document(
     engine: AsyncEngine,
     document_id: UUID,
     embedder: Embedder,
-    parse: Parser = parse_pdf,
+    parse: Parser = parse_document,
 ) -> None:
     """Indexes one document. A document the user must fix is marked failed with a reason.
 
@@ -45,7 +46,7 @@ async def ingest_document(
         document.error = None
         await session.commit()
 
-    path = document_path(get_settings().uploads_dir, document.sha256)
+    path = document_path(get_settings().uploads_dir, document.sha256, document.kind)
     if not path.is_file():
         await mark_failed(engine, document_id, "The uploaded file is missing. Upload it again.")
         return
@@ -91,9 +92,9 @@ async def ingest_document(
             .values(status=DocumentStatus.READY, page_count=parsed.page_count, error=None)
         )
     logger.info(
-        "Indexed %s: %d pages, %d passages, %d embedding tokens",
+        "Indexed %s: %s pages, %d passages, %d embedding tokens",
         document_id,
-        parsed.page_count,
+        parsed.page_count or "no",
         len(chunks),
         embeddings.tokens,
     )

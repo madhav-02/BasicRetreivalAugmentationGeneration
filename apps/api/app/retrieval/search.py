@@ -51,7 +51,8 @@ class Hit:
         """Two lines for trying a search out in the terminal."""
         where = " > ".join(self.headings) or "(no heading)"
         preview = " ".join(self.text.split())[:160]
-        source = f"{self.filename}, page {self.page_start}, {where}"
+        page = f"page {self.page_start}, " if self.page_start else ""
+        source = f"{self.filename}, {page}{where}"
         return f"{rank}. {self.score:.3f}  {source}\n   {preview}"
 
 

@@ -45,13 +45,18 @@ class DocumentStatus(StrEnum):
 
 class Document(Base):
     __tablename__ = "documents"
-    __table_args__ = (CheckConstraint("size_bytes > 0", name="size_positive"),)
+    __table_args__ = (
+        CheckConstraint("size_bytes > 0", name="size_positive"),
+        CheckConstraint("kind IN ('pdf', 'docx', 'md', 'txt')", name="kind"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
     filename: Mapped[str]
     # Fingerprint of the file's contents: the same file uploaded twice is a duplicate.
     sha256: Mapped[str] = mapped_column(unique=True)
     size_bytes: Mapped[int]
+    # How the file is read, and its extension on disk: pdf, docx, md or txt.
+    kind: Mapped[str] = mapped_column(server_default="pdf")
     status: Mapped[DocumentStatus] = mapped_column(
         Enum(
             DocumentStatus,
@@ -148,4 +153,6 @@ class MessageCitation(Base):
     filename: Mapped[str]
     page_start: Mapped[int | None]
     page_end: Mapped[int | None]
-    text: Mapped[str]  # emptied when the document is deleted
+    # Section titles above the passage. These and the text are emptied when the document is deleted.
+    headings: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    text: Mapped[str]

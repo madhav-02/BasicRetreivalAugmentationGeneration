@@ -36,6 +36,7 @@ class CitationOut(BaseModel):
     filename: str
     page_start: int | None
     page_end: int | None
+    headings: list[str]  # section titles above the passage, outermost first
     text: str
 
 
@@ -152,7 +153,7 @@ async def show_cited_page(
     """A page of a cited document, with the cited passage highlighted where it is on it."""
     row = (
         await session.execute(
-            select(MessageCitation.text, Document.sha256)
+            select(MessageCitation.text, Document.sha256, Document.kind)
             .join(Document, Document.id == MessageCitation.document_id)
             .where(MessageCitation.message_id == message_id, MessageCitation.number == number)
         )
@@ -160,7 +161,9 @@ async def show_cited_page(
     await session.commit()  # gives the connection back while the page is drawn
     if row is None:
         raise HTTPException(404, "This source isn't available any more")
-    path = document_path(get_settings().uploads_dir, row.sha256)
+    if row.kind != "pdf":
+        raise HTTPException(404, "This kind of file has no pages")
+    path = document_path(get_settings().uploads_dir, row.sha256, row.kind)
     try:
         image = await draw_page(path, page, row.text)
     except PageNotFoundError:

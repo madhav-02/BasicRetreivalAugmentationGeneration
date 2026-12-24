@@ -138,6 +138,7 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
                                 filename=c.passage.filename,
                                 page_start=c.passage.page_start,
                                 page_end=c.passage.page_end,
+                                headings=c.passage.headings,
                                 text=c.passage.text,
                             )
                             for c in answer.citations

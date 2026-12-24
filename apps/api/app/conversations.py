@@ -100,6 +100,7 @@ async def save_answer(session: AsyncSession, message_id: UUID, answer: Answer, m
                 "filename": c.passage.filename,
                 "page_start": c.passage.page_start,
                 "page_end": c.passage.page_end,
+                "headings": c.passage.headings,
                 "text": c.passage.text,
             }
             for c in answer.citations

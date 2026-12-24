@@ -97,6 +97,48 @@ def test_unusable_files_are_rejected(
     assert stored_files(uploads_dir) == []
 
 
+@pytest.mark.parametrize(
+    ("filename", "content", "kind"),
+    [
+        ("Notes.MD", b"# Notes about %PDF- files", "md"),
+        ("notes.markdown", b"# Notes", "md"),
+        ("notes.txt", "Größe".encode("utf-16"), "txt"),
+        ("report.docx", b"PK\x03\x04...", "docx"),
+    ],
+)
+def test_other_kinds_are_saved_as_what_they_are(
+    client: TestClient, uploads_dir: Path, filename: str, content: bytes, kind: str
+) -> None:
+    response = upload(client, content, filename)
+    assert response.status_code == 201
+    assert stored_files(uploads_dir) == [f"{hashlib.sha256(content).hexdigest()}.{kind}"]
+    file = client.get(f"/documents/{response.json()['id']}/file")
+    assert file.content == content
+    assert file.headers["content-disposition"].startswith(
+        "attachment" if kind == "docx" else "inline"
+    )
+    assert client.delete(f"/documents/{response.json()['id']}").status_code == 204
+    assert stored_files(uploads_dir) == []
+
+
+@pytest.mark.parametrize("filename", ["photo.txt", "photo.md", "photo.docx", "photo.png"])
+def test_a_name_that_does_not_match_the_contents_is_refused(
+    client: TestClient, uploads_dir: Path, filename: str
+) -> None:
+    response = upload(client, b"\x89PNG\r\n\x00\x00", filename)
+    assert response.status_code == 415
+    assert "Word" in response.json()["detail"]
+
+
+def test_a_duplicate_of_another_kind_leaves_no_file_behind(
+    client: TestClient, uploads_dir: Path
+) -> None:
+    assert upload(client, b"# Notes", "notes.md").status_code == 201
+    [stored] = stored_files(uploads_dir)
+    assert upload(client, b"# Notes", "notes.txt").status_code == 409
+    assert stored_files(uploads_dir) == [stored]
+
+
 def test_size_limit_is_exact(
     client: TestClient, uploads_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -131,8 +173,8 @@ def test_missing_file_is_rejected(client: TestClient, uploads_dir: Path) -> None
         ("C:\\Users\\me\\report.pdf", "report.pdf"),
         ("bad\x00\nname.pdf", "badname.pdf"),
         ("résumé 2026.pdf", "résumé 2026.pdf"),
-        ("", "Untitled.pdf"),
-        (None, "Untitled.pdf"),
+        ("", "Untitled"),
+        (None, "Untitled"),
     ],
 )
 def test_display_name(given: str | None, shown: str) -> None:

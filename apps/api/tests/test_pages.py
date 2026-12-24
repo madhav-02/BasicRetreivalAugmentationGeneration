@@ -79,7 +79,7 @@ def test_a_source_opens_at_its_page(
     saved = ask(client, "Taxis?")
     uploads_dir.mkdir()
     # The test library uses file names as fingerprints.
-    document_path(uploads_dir, "handbook.pdf").write_bytes(pdf.read_bytes())
+    document_path(uploads_dir, "handbook.pdf", "pdf").write_bytes(pdf.read_bytes())
 
     url = f"/conversations/messages/{saved['message_id']}/citations"
     response = client.get(f"{url}/1/pages/2")

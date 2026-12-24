@@ -16,9 +16,9 @@ from app.db.session import SessionDep
 from app.ingestion.storage import (
     EmptyFileError,
     FileTooLargeError,
-    NotAPdfError,
+    UnsupportedFileError,
     document_path,
-    save_pdf,
+    save_file,
 )
 from app.jobs import ingest
 from app.settings import get_settings
@@ -29,6 +29,17 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 NOT_FOUND = HTTPException(404, "This document doesn't exist any more")
 NOT_QUEUED = HTTPException(503, "Indexing could not be started. Try again.")
+
+UNSUPPORTED = "Only PDF, Word (.docx), Markdown (.md) and text (.txt) files are supported"
+
+# How a browser is told to treat each kind of file. Markdown counts as text, so it is shown
+# as it was written.
+MEDIA_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "md": "text/plain",
+    "txt": "text/plain",
+}
 
 MAX_FILENAME_LENGTH = 255
 # Room for the form's own boundaries and headers around the file.
@@ -67,7 +78,7 @@ def display_name(filename: str | None) -> str:
     """A safe name to show. It is never used as a path."""
     name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(c for c in name if c.isprintable()).strip()
-    return name[:MAX_FILENAME_LENGTH] or "Untitled.pdf"
+    return name[:MAX_FILENAME_LENGTH] or "Untitled"
 
 
 async def queue_indexing(document_id: UUID) -> bool:
@@ -89,7 +100,7 @@ async def queue_indexing(document_id: UUID) -> bool:
         409: {"description": "This file was already uploaded"},
         411: {"description": "Upload size not declared"},
         413: {"description": "File too large"},
-        415: {"description": "Not a PDF"},
+        415: {"description": "Not a kind of file that can be read"},
         503: {"description": "Indexing could not be started"},
     },
 )
@@ -111,12 +122,16 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
             raise HTTPException(400, "Choose a file to upload")
         try:
             saved = await asyncio.to_thread(
-                save_pdf, file.file, settings.uploads_dir, settings.max_upload_bytes
+                save_file,
+                file.file,
+                file.filename or "",
+                settings.uploads_dir,
+                settings.max_upload_bytes,
             )
         except EmptyFileError:
             raise HTTPException(400, "This file is empty") from None
-        except NotAPdfError:
-            raise HTTPException(415, "Only PDF files are supported") from None
+        except UnsupportedFileError:
+            raise HTTPException(415, UNSUPPORTED) from None
         except FileTooLargeError:
             raise too_large from None
         filename = display_name(file.filename)
@@ -124,16 +139,25 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
     # The database decides what is a duplicate, so two uploads at once can't both win.
     document = await session.scalar(
         insert(Document)
-        .values(filename=filename, sha256=saved.sha256, size_bytes=saved.size_bytes)
+        .values(
+            filename=filename,
+            sha256=saved.sha256,
+            size_bytes=saved.size_bytes,
+            kind=saved.kind,
+        )
         .on_conflict_do_nothing(index_elements=[Document.sha256])
         .returning(Document)
     )
     await session.commit()
     if document is None:
-        existing = await session.scalar(
-            select(Document.filename).where(Document.sha256 == saved.sha256)
-        )
-        raise HTTPException(409, f"This file was already uploaded as “{existing}”")
+        existing = await session.scalar(select(Document).where(Document.sha256 == saved.sha256))
+        if existing is None:
+            raise HTTPException(409, "This file was just deleted. Upload it again.")
+        if existing.kind != saved.kind:
+            # The same text as both .md and .txt: this copy belongs to no document.
+            copy = document_path(settings.uploads_dir, saved.sha256, saved.kind)
+            await asyncio.to_thread(copy.unlink, missing_ok=True)
+        raise HTTPException(409, f"This file was already uploaded as “{existing.filename}”")
 
     if not await queue_indexing(document.id):
         # Without a job the document would wait forever, so forget it. Uploading the file
@@ -195,15 +219,21 @@ async def delete_document(document_id: UUID, session: SessionDep) -> None:
     indexed, that work notices and stops without saving anything.
     """
     await session.execute(
-        update(MessageCitation).where(MessageCitation.document_id == document_id).values(text="")
+        update(MessageCitation)
+        .where(MessageCitation.document_id == document_id)
+        .values(text="", headings=[])
     )
-    sha256 = await session.scalar(
-        delete(Document).where(Document.id == document_id).returning(Document.sha256)
-    )
+    deleted = (
+        await session.execute(
+            delete(Document)
+            .where(Document.id == document_id)
+            .returning(Document.sha256, Document.kind)
+        )
+    ).one_or_none()
     await session.commit()
-    if sha256 is None:
+    if deleted is None:
         raise NOT_FOUND
-    path = document_path(get_settings().uploads_dir, sha256)
+    path = document_path(get_settings().uploads_dir, deleted.sha256, deleted.kind)
     await asyncio.to_thread(path.unlink, missing_ok=True)
 
 
@@ -213,11 +243,16 @@ async def delete_document(document_id: UUID, session: SessionDep) -> None:
     responses={404: {"description": "No such document"}},
 )
 async def read_file(document_id: UUID, session: SessionDep) -> FileResponse:
-    """The original file, to open in the browser."""
+    """The original file. Browsers show it, except a Word file, which they download."""
     document = await session.get(Document, document_id)
     if document is None:
         raise NOT_FOUND
-    path = document_path(get_settings().uploads_dir, document.sha256)
+    path = document_path(get_settings().uploads_dir, document.sha256, document.kind)
     if not path.is_file():
         raise HTTPException(404, "The uploaded file is missing")
-    return FileResponse(path, media_type="application/pdf")
+    return FileResponse(
+        path,
+        media_type=MEDIA_TYPES[document.kind],
+        filename=document.filename,
+        content_disposition_type="attachment" if document.kind == "docx" else "inline",
+    )
