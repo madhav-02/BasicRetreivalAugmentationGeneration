@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from app.generation.citations import MARKER
 from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, complete
 from app.settings import get_settings
+from app.tracing import Trace
 
 logger = logging.getLogger(__name__)
 
@@ -65,12 +66,18 @@ def build_messages(question: str, history: Sequence[Exchange]) -> list[Message]:
     return [Message("system", SYSTEM_PROMPT), Message("user", content)]
 
 
-async def standalone_question(model: ChatModel, question: str, history: Sequence[Exchange]) -> str:
+async def standalone_question(
+    model: ChatModel, question: str, history: Sequence[Exchange], trace: Trace | None = None
+) -> str:
     """`question` as it would be asked by itself. The first question of a conversation
     already is. If the rewrite can't be used, the question is searched for as it was typed."""
     if not history:
         return question
-    reply = await complete(model, build_messages(question, history))
+    trace = trace or Trace()
+    with trace.timed("rewrite"):
+        reply = await complete(model, build_messages(question, history))
+    trace.tokens["rewrite_in"] = reply.input_tokens
+    trace.tokens["rewrite_out"] = reply.output_tokens
     rewritten = " ".join(reply.text.split()).strip('"')
     if reply.truncated or not rewritten:
         logger.warning("The rewritten question couldn't be used")

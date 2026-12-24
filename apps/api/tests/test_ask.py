@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.embeddings import EmbeddingError
 from app.generation.answer import NOT_FOUND
 from app.generation.llm import Message, ModelError, StreamEvent, TextDelta
+from app.retrieval.rerank import Ranking
 from app.retrieval.search import Hit
 from app.routes import ask
 from tests.test_answer import ScriptedModel
@@ -30,8 +31,10 @@ def parse(body: str) -> list[Event]:
 
 
 class KeepsOrder:
-    async def rerank(self, question: str, hits: Sequence[Hit]) -> list[Hit]:
-        return list(hits)
+    model = "rerank-3"
+
+    async def rerank(self, question: str, hits: Sequence[Hit]) -> Ranking:
+        return Ranking(list(hits), 50)
 
 
 class BrokenMidway(ScriptedModel):

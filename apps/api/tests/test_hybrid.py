@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.embeddings import Embeddings, InputType
 from app.retrieval.hybrid import fuse, search_question
-from app.retrieval.rerank import RerankError
+from app.retrieval.rerank import Ranking, RerankError
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
 from tests.test_keywords import CODES, add
@@ -137,13 +137,15 @@ def test_only_the_chosen_documents_are_searched(library: dict[str, UUID]) -> Non
 class Reversing:
     """A reranker that turns the order around, or fails."""
 
+    model = "rerank-3"
+
     def __init__(self, fails: bool = False) -> None:
         self.fails = fails
 
-    async def rerank(self, question: str, hits: Sequence[Hit]) -> list[Hit]:
+    async def rerank(self, question: str, hits: Sequence[Hit]) -> Ranking:
         if self.fails:
             raise RerankError("Voyage refused to rerank (HTTP 429)")
-        return list(reversed(hits))
+        return Ranking(list(reversed(hits)), 50)
 
 
 @pytest.mark.usefixtures("library")

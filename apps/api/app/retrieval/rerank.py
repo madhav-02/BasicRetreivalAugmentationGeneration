@@ -7,7 +7,7 @@ library, so it only sorts the passages that search has already picked.
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Protocol, Self
 
@@ -30,8 +30,16 @@ class RerankError(Exception):
     """Reranking failed. The message is safe to log and never includes the API key."""
 
 
+@dataclass(frozen=True)
+class Ranking:
+    hits: list[Hit]  # best first, with the reranker's scores
+    tokens: int  # as counted by the provider, which is what it bills
+
+
 class Reranker(Protocol):
-    async def rerank(self, question: str, hits: Sequence[Hit]) -> list[Hit]: ...
+    model: str
+
+    async def rerank(self, question: str, hits: Sequence[Hit]) -> Ranking: ...
 
 
 class VoyageReranker:
@@ -77,10 +85,10 @@ class VoyageReranker:
     ) -> None:
         await self._client.aclose()
 
-    async def rerank(self, question: str, hits: Sequence[Hit]) -> list[Hit]:
+    async def rerank(self, question: str, hits: Sequence[Hit]) -> Ranking:
         """All of `hits`, best first. Each `score` becomes the reranker's, from 0 to 1."""
         if not hits:
-            return []
+            return Ranking([], 0)
         body = {
             "query": question,
             "documents": [_text_to_rank(hit) for hit in hits],
@@ -98,16 +106,17 @@ class VoyageReranker:
             # Not the reply's text, which could repeat what was in the documents.
             raise RerankError(f"Voyage refused to rerank (HTTP {response.status_code})")
         try:
+            payload = response.json()
             scores = {
-                int(item["index"]): float(item["relevance_score"])
-                for item in response.json()["data"]
+                int(item["index"]): float(item["relevance_score"]) for item in payload["data"]
             }
+            tokens = int(payload["usage"]["total_tokens"])
         except (ValueError, KeyError, TypeError) as error:
             raise RerankError(f"Voyage sent an unexpected response ({error!r})") from None
         if scores.keys() != set(range(len(hits))):
             raise RerankError(f"Voyage scored {len(scores)} passages instead of {len(hits)}")
         ranked = [replace(hit, score=scores[n]) for n, hit in enumerate(hits)]
-        return sorted(ranked, key=lambda hit: hit.score, reverse=True)
+        return Ranking(sorted(ranked, key=lambda hit: hit.score, reverse=True), tokens)
 
 
 def _text_to_rank(hit: Hit) -> str:

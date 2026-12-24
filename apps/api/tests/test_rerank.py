@@ -23,7 +23,7 @@ def rerank(handler: Handler, passages: list[Hit]) -> list[Hit]:
     async def run() -> list[Hit]:
         transport = httpx2.MockTransport(handler)
         async with VoyageReranker("secret-key", "rerank-3", transport=transport) as reranker:
-            return await reranker.rerank("How much?", passages)
+            return (await reranker.rerank("How much?", passages)).hits
 
     return asyncio.run(run())
 
@@ -90,7 +90,7 @@ def test_only_a_patient_reranker_waits_for_its_turn() -> None:
         async with VoyageReranker(
             "key", "rerank-3", patient=patient, transport=transport, sleep=sleep
         ) as reranker:
-            return await reranker.rerank("How much?", hits("ab"))
+            return (await reranker.rerank("How much?", hits("ab"))).hits
 
     with pytest.raises(RerankError, match="429"):
         asyncio.run(run(patient=False))

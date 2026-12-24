@@ -20,6 +20,7 @@ from app.retrieval.keywords import search_keywords
 from app.retrieval.rerank import Reranker, RerankError, VoyageReranker
 from app.retrieval.search import DEFAULT_LIMIT, Hit, search_chunks
 from app.settings import get_settings
+from app.tracing import Trace
 
 logger = logging.getLogger(__name__)
 
@@ -62,12 +63,18 @@ async def search_both(
     model: str,
     limit: int,
     documents: Collection[UUID] | None = None,
+    trace: Trace | None = None,
 ) -> list[Hit]:
     """The `limit` passages that best match `question`, whose embedding is `query_vector`."""
     candidates = max(limit, CANDIDATES)
     by_meaning = await search_chunks(session, query_vector, model, candidates, documents)
     by_keyword = await search_keywords(session, question, model, candidates, documents)
-    return fuse(by_meaning, by_keyword, limit)
+    merged = fuse(by_meaning, by_keyword, limit)
+    if trace:
+        trace.ranked("meaning", by_meaning)
+        trace.ranked("keywords", by_keyword)
+        trace.ranked("merged", merged)
+    return merged
 
 
 async def find_passages(
@@ -78,16 +85,35 @@ async def find_passages(
     limit: int,
     reranker: Reranker | None = None,
     documents: Collection[UUID] | None = None,
+    trace: Trace | None = None,
 ) -> list[Hit]:
     """Searches both ways, then has the best candidates reranked. If that fails, or there is
     no reranker, the merged order is used."""
+    trace = trace or Trace()
+    trace.versions["search"] = {
+        "candidates": CANDIDATES,
+        "smoothing": SMOOTHING,
+        "keyword_weight": KEYWORD_WEIGHT,
+        "rerank_candidates": RERANK_CANDIDATES,
+        "passages": limit,
+    }
     candidates = max(limit, RERANK_CANDIDATES) if reranker else limit
-    hits = await search_both(session, question, query_vector, model, candidates, documents)
+    with trace.timed("search"):
+        hits = await search_both(
+            session, question, query_vector, model, candidates, documents, trace
+        )
     if reranker:
+        trace.versions["rerank_model"] = reranker.model
         try:
-            hits = await reranker.rerank(question, hits)
+            with trace.timed("rerank"):
+                ranking = await reranker.rerank(question, hits)
         except RerankError as error:
             logger.warning("Using the merged order: %s", error)
+            trace.rerank_error = str(error)
+        else:
+            hits = ranking.hits
+            trace.tokens["rerank"] = ranking.tokens
+            trace.ranked("reranked", hits)
     return hits[:limit]
 
 
@@ -98,15 +124,20 @@ async def search_question(
     limit: int = DEFAULT_LIMIT,
     reranker: Reranker | None = None,
     documents: Collection[UUID] | None = None,
+    trace: Trace | None = None,
 ) -> list[Hit]:
     """The passages most likely to answer `question`, best first. `documents` narrows the
     search to those; None means all of them."""
     question = question.strip()
     if not question:
         raise ValueError("Ask a question to search for.")
-    embedded = await embedder.embed([question], "query")
+    trace = trace or Trace()
+    trace.versions["embedding_model"] = embedder.model
+    with trace.timed("embed"):
+        embedded = await embedder.embed([question], "query")
+    trace.tokens["embed"] = embedded.tokens
     return await find_passages(
-        session, question, embedded.vectors[0], embedder.model, limit, reranker, documents
+        session, question, embedded.vectors[0], embedder.model, limit, reranker, documents, trace
     )
 
 
