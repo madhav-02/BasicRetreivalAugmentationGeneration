@@ -22,7 +22,7 @@ upload -> save file -> queue job -> parse -> chunk -> embed -> store in Postgres
 
 ```
 question -> rewrite as standalone question
-         -> vector search + keyword search -> merge -> rerank -> top 8 chunks
+         -> vector search + keyword search -> merge -> rerank -> top 5 chunks
          -> local model answers from those chunks -> stream text + citations
 ```
 
@@ -66,7 +66,7 @@ Embedding 1,000 documents of 30 pages is roughly 18 million tokens, well inside 
 
 1. **Chunk by structure.** Split on headings and paragraphs, about 250 tokens each (500 mixed too many topics in one passage), and keep tables whole where possible. Store the page number and heading path with every chunk, and include the document title and headings in the embedded text.
 2. **Exact vector search first.** At personal scale, scanning all vectors should be fast and never misses a match. Add an HNSW index only if measured search time exceeds 200 ms.
-3. **Merge searches by rank.** Vector and keyword scores aren't comparable, so use reciprocal rank fusion. Take 40 candidates from each, rerank the best 20 (40 did no better), keep 8.
+3. **Merge searches by rank.** Vector and keyword scores aren't comparable, so use reciprocal rank fusion. Take 40 candidates from each, rerank the best 20 (40 did no better), keep 5. If reranking fails, use the first 8.
 4. **Check every citation.** Number the passages sent to the model and ask it to cite them like [2]. Keep only citations that point to a passage it was given, and map each to its chunk and page. Local models have no built-in citations, so this check is what makes them trustworthy.
 5. **Make ingestion safe to repeat.** Hash each file to detect duplicates. Replace a document's chunks in one transaction, so a crash never leaves it half indexed.
 6. **Record the embedding model on every chunk.** Changing to an incompatible model requires re-embedding everything.
@@ -130,6 +130,25 @@ Measure:
 | Whole answer after | about 6 seconds |
 
 The weakest part is citing: some right answers don't cite the passage they rely on.
+
+**After Phase 3, 25 December 2026** (62 questions, before tuning):
+
+| Measure | Score |
+|---|---|
+| recall@8 | 100% |
+| MRR | 0.901 |
+| Correct answers | 45 of 50 |
+| Backed by the cited sources | 40 of 51 |
+| Unanswerable questions refused | 11 of 12 |
+| Whole answer after | about 6 seconds |
+
+**Tuning**, on the passages saved by that run:
+
+- **5 passages instead of 8: kept.** Every source needed was in the first 5 for all 50 answerable questions (first 4: 49, first 3: 47), and the model has 37% less to read.
+- **Answering only what was asked: kept.** Most unsupported statements were extras nobody asked for. Of 7 weak answers tried again, 5 were correct with the new prompt and 2 with the old one. That is a small sample.
+- **Passage size: not tried again.** 250 tokens did better than 500 when passages were first made.
+
+The two changes haven't been scored together yet; the final check does that.
 
 ### Phase 3: Better retrieval
 Add keyword search, then reranking, then question rewriting for follow-ups. Add one at a time and keep it only if the scorecard improves.
