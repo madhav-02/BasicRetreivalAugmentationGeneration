@@ -106,7 +106,7 @@ export function Workspace({ children }: { children: ReactNode }) {
         )}
         {/* Only hidden, so an answer being written carries on. */}
         <main
-          className={`min-w-0 flex-1 ${view === "chat" ? "flex" : "hidden"}`}
+          className={`min-w-0 flex-1 overflow-hidden ${view === "chat" ? "flex" : "hidden"}`}
         >
           <Chat
             key={open.key}

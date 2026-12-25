@@ -4,6 +4,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -11,7 +12,7 @@ import {
 import { DocumentPicker } from "@/components/document-picker";
 import { ExchangeView } from "@/components/exchange";
 import { Icon } from "@/components/icons";
-import { type OpenSource, SourcePanel } from "@/components/source";
+import { type OpenSource, SLIDE_MS, SourcePanel } from "@/components/source";
 import { Welcome } from "@/components/start";
 import { ErrorText, iconButton, outlineButton } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
@@ -47,6 +48,7 @@ export function Chat({
     stop,
   } = useChat(openId, onSaved);
   const [source, setSource] = useState<OpenSource | null>(null);
+  const [closingSource, setClosingSource] = useState(false);
   const end = useRef<HTMLDivElement | null>(null);
 
   // Show the newest question when a chat is opened, and when one is asked.
@@ -58,6 +60,21 @@ export function Chat({
   const chosen = remembered.filter(
     (id) => documents === null || documents.some((d) => d.id === id),
   );
+
+  const openSource = useCallback((opened: OpenSource) => {
+    setSource(opened);
+    setClosingSource(false);
+  }, []);
+
+  // The panel stays until it has slid out, unless another source is opened meanwhile.
+  useEffect(() => {
+    if (!closingSource) return;
+    const timer = setTimeout(() => {
+      setSource(null);
+      setClosingSource(false);
+    }, SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [closingSource]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -100,7 +117,7 @@ export function Chat({
               <ExchangeView
                 key={exchange.key}
                 exchange={exchange}
-                onOpenSource={setSource}
+                onOpenSource={openSource}
               />
             ))}
             {last?.state === "done" && last.found === false && (
@@ -188,9 +205,9 @@ export function Chat({
       </section>
       {source !== null && (
         <SourcePanel
-          key={`${source.messageId}-${source.citation.number}`}
           source={source}
-          onClose={() => setSource(null)}
+          closing={closingSource}
+          onClose={() => setClosingSource(true)}
         />
       )}
     </>
