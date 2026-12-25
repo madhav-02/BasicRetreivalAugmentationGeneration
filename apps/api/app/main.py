@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.jobs import job_app
 from app.logs import configure_logging
 from app.request_log import RequestLogMiddleware
-from app.routes import ask, conversations, documents, health, traces
+from app.routes import ask, auth, conversations, documents, health, traces
 from app.security import LocalOnlyMiddleware
 from app.settings import get_settings
 
@@ -33,6 +33,7 @@ app.add_middleware(LocalOnlyMiddleware)
 # Added last, so it runs first and also sees the requests that are refused.
 app.add_middleware(RequestLogMiddleware)
 app.include_router(health.router)
+app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(ask.router)
 app.include_router(conversations.router)

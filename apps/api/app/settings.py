@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Any other name is refused (see app/security.py).
     allowed_hosts: list[str] = ["127.0.0.1", "localhost", "[::1]", "api"]
 
+    # Set this wherever the app is reached over HTTPS, so logins are never sent without it.
+    # Off by default because some browsers refuse such cookies from plain http://localhost.
+    cookie_secure: bool = False
+
     # Writes the answers: a model run on this computer by the Ollama app.
     ollama_url: str = "http://127.0.0.1:11434"
     answer_model: str = "qwen3.5:4b"
