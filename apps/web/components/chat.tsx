@@ -13,9 +13,9 @@ import { ExchangeView } from "@/components/exchange";
 import { Icon } from "@/components/icons";
 import { type OpenSource, SourcePanel } from "@/components/source";
 import { Welcome } from "@/components/start";
-import { ErrorText, iconButton } from "@/components/ui";
+import { ErrorText, iconButton, outlineButton } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
-import type { Document } from "@/lib/documents";
+import { type Document, isIndexing } from "@/lib/documents";
 
 const MAX_QUESTION_LENGTH = 2000; // the API's limit
 
@@ -76,6 +76,8 @@ export function Chat({
     event.currentTarget.form?.requestSubmit();
   }
 
+  const unfinished = documents?.filter(isIndexing).length ?? 0;
+  const last = exchanges.at(-1);
   const newChat = !loading && !loadError && exchanges.length === 0;
 
   return (
@@ -101,6 +103,30 @@ export function Chat({
                 onOpenSource={setSource}
               />
             ))}
+            {last?.state === "done" && last.found === false && (
+              <div className="-mt-6 flex flex-wrap gap-2 text-sm">
+                {chosen.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={asking}
+                    onClick={() => {
+                      setChosen([]);
+                      send(last.question, []);
+                    }}
+                    className={outlineButton}
+                  >
+                    Search all documents
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onAddDocuments}
+                  className={outlineButton}
+                >
+                  Add a document
+                </button>
+              </div>
+            )}
             <div ref={end} />
           </div>
         </div>
@@ -108,6 +134,13 @@ export function Chat({
           onSubmit={submit}
           className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-5 pb-4"
         >
+          {unfinished > 0 && (
+            <p role="status" className="text-sm text-warning">
+              {unfinished === 1
+                ? "1 document is still being prepared, so it isn't searched yet."
+                : `${unfinished} documents are still being prepared, so they aren't searched yet.`}
+            </p>
+          )}
           <div className="flex flex-col gap-1 rounded-xl border border-line p-2 focus-within:border-accent">
             <textarea
               aria-label={newChat ? "Your question" : "Ask a follow-up"}

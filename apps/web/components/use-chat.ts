@@ -10,6 +10,8 @@ export type Exchange = {
   messageId: string | null;
   question: string;
   text: string;
+  /** False when the documents didn't contain an answer. */
+  found: boolean | null;
   citations: Citation[];
   state: "writing" | "done" | "unfinished";
   error: string | null;
@@ -50,6 +52,7 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
             messageId: message.id,
             question: message.question,
             text: message.answer ?? "",
+            found: message.found,
             citations: message.citations,
             state: message.answer === null ? "unfinished" : "done",
             error: null,
@@ -88,6 +91,7 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
         messageId: null,
         question: asked,
         text: "",
+        found: null,
         citations: [],
         state: "writing",
         error: null,
@@ -113,8 +117,8 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
         } else if (part.type === "text") {
           update((current) => ({ text: current.text + part.text }));
         } else {
-          const { text, citations } = part.answer;
-          update(() => ({ text, citations, state: "done" }));
+          const { text, found, citations } = part.answer;
+          update(() => ({ text, found, citations, state: "done" }));
         }
       }
     } catch (reason) {
