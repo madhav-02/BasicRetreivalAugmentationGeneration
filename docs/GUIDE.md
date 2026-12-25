@@ -28,7 +28,7 @@ This was tested on a Mac with 16 GB of memory. Allow about 20 GB of free disk sp
    ollama pull qwen3.5:4b
    ```
 
-3. **Get a Voyage key.** Sign up at [dash.voyageai.com](https://dash.voyageai.com) and create an API key. The first 200 million tokens are free, far more than most people's documents need. Without a payment method on your account, Voyage allows only a few requests a minute, so uploads and some questions have to wait. You can set your own spending limit there too.
+3. **Get a Voyage key.** Sign up at [dash.voyageai.com](https://dash.voyageai.com) and create an API key. The first 200 million tokens are free, far more than most people's documents need. Without a payment method on your account, Voyage allows only a few requests a minute, so uploads and some questions have to wait. Voyage's help pages don't mention a spending limit, so the app has its own: `DAILY_SPEND_LIMIT_USD`, described below.
 
 4. **Download the app:**
 
