@@ -19,8 +19,11 @@ export function Source({
   const place = placeLabel(citation);
   const name = `[${citation.number}] ${citation.filename}${place === null ? "" : `, ${place}`}`;
   const { document_id, page_start } = citation;
-  if (document_id === null) return <span>{name} (deleted)</span>;
-  if (messageId === null) return <span>{name}</span>;
+  const chip = "block max-w-full truncate rounded-lg border border-line px-3 py-1.5";
+  if (document_id === null) {
+    return <span className={`${chip} text-muted`}>{name} (deleted)</span>;
+  }
+  if (messageId === null) return <span className={chip}>{name}</span>;
 
   const close = (
     <button
@@ -41,7 +44,8 @@ export function Source({
           setOpen(true);
           dialog.current?.showModal();
         }}
-        className="text-left wrap-anywhere underline decoration-line underline-offset-2"
+        title={name}
+        className={`${chip} text-left hover:bg-surface`}
       >
         {name}
       </button>
