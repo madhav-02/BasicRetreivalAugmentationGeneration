@@ -134,3 +134,24 @@ def test_decimals_and_abbreviations_are_not_sentence_ends() -> None:
     paragraph = " ".join(["The rate is 3.5 percent, e.g. for staff."] * 200)
     chunks = chunk_blocks([text(paragraph)])
     assert all(c.text.endswith("staff.") for c in chunks)
+
+
+def test_a_word_longer_than_a_passage_is_cut() -> None:
+    chunks = chunk_blocks([text("See " + "A" * 10_000 + " above.")])
+    assert max(estimate_tokens(c.text) for c in chunks) <= TARGET_TOKENS
+    assert "".join(c.text for c in chunks).count("A") == 10_000
+
+
+def test_a_table_row_longer_than_a_passage_is_cut() -> None:
+    row = "| " + "word " * 10_000 + "| end |"
+    chunks = chunk_blocks([Block("table", f"| Item | Limit |\n|---|---|\n{row}", LEAVE, 1, 1)])
+    assert max(estimate_tokens(c.text) for c in chunks) <= MAX_TABLE_TOKENS + 1
+    assert all(c.text.startswith("| Item | Limit |\n|---|---|\n") for c in chunks)
+    assert sum(c.text.count("word") for c in chunks) == 10_000
+
+
+def test_a_header_too_long_to_repeat_is_kept_once() -> None:
+    header = "| " + "name " * 5_000 + "|"
+    chunks = chunk_blocks([Block("table", f"{header}\n|---|\n| 1 |\n| 2 |", LEAVE, 1, 1)])
+    assert max(estimate_tokens(c.text) for c in chunks) <= MAX_TABLE_TOKENS
+    assert sum(c.text.count("name") for c in chunks) == 5_000

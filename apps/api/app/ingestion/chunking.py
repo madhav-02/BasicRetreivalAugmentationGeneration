@@ -8,7 +8,7 @@ its text, so tiny passages don't lose the context that makes them findable.
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from itertools import groupby
+from itertools import chain, groupby
 
 from app.ingestion.parsing import Block
 
@@ -154,9 +154,15 @@ def _split_table(table: str) -> list[str]:
     """Groups of rows, each repeating the header so the columns still make sense."""
     lines = table.splitlines()
     header, rows = lines[:2], lines[2:]
+    header_size = estimate_tokens("\n".join(header))
+    if header_size > MAX_TABLE_TOKENS // 2:
+        # Too long to repeat, so it isn't really a header.
+        header, rows, header_size = [], lines, 0
     groups: list[list[str]] = [[]]
-    budget = TARGET_TOKENS - estimate_tokens("\n".join(header))
-    for row in rows:
+    budget = TARGET_TOKENS - header_size
+    # A row is only cut if it couldn't fit even in a passage of its own.
+    room = MAX_TABLE_TOKENS - header_size
+    for row in chain.from_iterable(_split_words(whole, room) for whole in rows):
         if groups[-1] and estimate_tokens("\n".join([*groups[-1], row])) > budget:
             groups.append([])
         groups[-1].append(row)
@@ -185,18 +191,24 @@ def _separator(text: str) -> str:
     return "" if text.endswith(("\u3002", "\uff01", "\uff1f")) else " "
 
 
-def _split_words(sentence: str) -> list[str]:
-    if estimate_tokens(sentence) <= TARGET_TOKENS:
+def _split_words(sentence: str, max_tokens: int = TARGET_TOKENS) -> list[str]:
+    if estimate_tokens(sentence) <= max_tokens:
         return [sentence]
     if estimate_tokens(sentence) > len(sentence) // 2:
         # Mostly Chinese, Japanese or Korean: no spaces to cut at, so cut between characters.
-        return [sentence[i : i + TARGET_TOKENS] for i in range(0, len(sentence), TARGET_TOKENS)]
-    limit = TARGET_TOKENS * CHARS_PER_TOKEN
+        return _slices(sentence, max_tokens)
+    limit = max_tokens * CHARS_PER_TOKEN
     pieces, current = [], ""
-    for word in sentence.split(" "):
+    # A "word" longer than a passage is something like encoded data. It is cut anywhere.
+    words = chain.from_iterable(_slices(whole, limit) for whole in sentence.split(" "))
+    for word in words:
         if current and len(current) + 1 + len(word) > limit:
             pieces.append(current)
             current = word
         else:
             current = f"{current} {word}" if current else word
     return [*pieces, current] if current else pieces
+
+
+def _slices(text: str, length: int) -> list[str]:
+    return [text[i : i + length] for i in range(0, len(text), length)] or [text]
