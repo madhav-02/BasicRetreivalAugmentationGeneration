@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useEffect, useState } from "react";
+import { type ChangeEvent, useState } from "react";
 import {
   dangerText,
   ErrorText,
@@ -13,14 +13,10 @@ import {
   deleteDocument,
   type DocumentStatus,
   formatSize,
-  isIndexing,
-  listDocuments,
   retryDocument,
   uploadDocument,
 } from "@/lib/documents";
 import { messageOf } from "@/lib/errors";
-
-const REFRESH_MS = 2000;
 
 const STATUS: Record<DocumentStatus, { label: string; dot: string }> = {
   queued: { label: "Queued", dot: "bg-muted" },
@@ -28,41 +24,6 @@ const STATUS: Record<DocumentStatus, { label: string; dot: string }> = {
   ready: { label: "Ready", dot: "bg-success" },
   failed: { label: "Failed", dot: "bg-danger" },
 };
-
-/** The documents, refreshed while any is being indexed or the last load failed. */
-function useDocuments() {
-  const [documents, setDocuments] = useState<Document[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    async function refresh() {
-      let again = true;
-      try {
-        const latest = await listDocuments();
-        if (stopped) return;
-        setDocuments(latest);
-        setError(null);
-        again = latest.some(isIndexing);
-      } catch (reason) {
-        if (stopped) return;
-        setError(messageOf(reason));
-      }
-      if (again) timer = setTimeout(refresh, REFRESH_MS);
-    }
-
-    refresh();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [version]);
-
-  return { documents, error, reload: () => setVersion((v) => v + 1) };
-}
 
 function DocumentRow({
   document,
@@ -185,14 +146,19 @@ function DocumentRow({
 }
 
 export function Documents({
+  documents,
+  error,
+  reload,
   chosen,
   onChoose,
 }: {
+  documents: Document[] | null;
+  error: string | null;
+  reload: () => void;
   /** The documents to ask within. Empty means all of them. */
   chosen: string[];
   onChoose: (id: string, chosen: boolean) => void;
 }) {
-  const { documents, error, reload } = useDocuments();
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 

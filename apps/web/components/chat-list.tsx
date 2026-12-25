@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { dangerText, ErrorText, primaryButton, smallButton } from "@/components/ui";
+import { dangerText, ErrorText, smallButton } from "@/components/ui";
 import { type Conversation, deleteConversation } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 
@@ -15,7 +15,7 @@ export function ChatList({
   chats: Conversation[] | null;
   error: string | null;
   openId: string | null;
-  onOpen: (id: string | null) => void;
+  onOpen: (id: string) => void;
   onDeleted: (id: string) => void;
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -35,18 +35,9 @@ export function ChatList({
   const problem = deleteError ?? error;
   return (
     <nav aria-labelledby="chats" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="chats" className="text-lg font-semibold">
-          Chats
-        </h2>
-        <button
-          type="button"
-          onClick={() => onOpen(null)}
-          className={primaryButton}
-        >
-          New chat
-        </button>
-      </div>
+      <h2 id="chats" className="font-semibold">
+        Chats
+      </h2>
       {problem && (
         <ErrorText>{problem}</ErrorText>
       )}
@@ -57,11 +48,11 @@ export function ChatList({
           Your chats will be kept here.
         </p>
       ) : (
-        <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
+        <ul className="flex flex-col gap-1">
           {chats.map(({ id, title }) => (
             <li
               key={id}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 ${id === openId ? "bg-surface" : ""}`}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 ${id === openId ? "bg-line" : "hover:bg-line/50"}`}
             >
               <button
                 type="button"

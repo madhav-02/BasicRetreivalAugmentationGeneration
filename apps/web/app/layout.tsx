@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RAG",
+  title: "Ask your documents",
   description: "Ask questions about your own documents",
 };
 

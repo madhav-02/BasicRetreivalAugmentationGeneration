@@ -7,16 +7,16 @@ const STATUS: Record<Connection, { label: string; dot: string }> = {
   connected: { label: "Connected", dot: "bg-success" },
   "database-down": {
     label: "The API is running but can't reach the database",
-    dot: "bg-amber-500",
+    dot: "bg-warning",
   },
   "api-down": { label: "Can't reach the API", dot: "bg-danger" },
 };
 
 function Status({ label, dot }: { label: string; dot: string }) {
   return (
-    <p role="status" className="flex items-center gap-2 text-sm">
+    <p role="status" title={label} className="flex items-center p-1">
       <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
-      {label}
+      <span className="sr-only">{label}</span>
     </p>
   );
 }
@@ -28,23 +28,18 @@ async function ApiStatus() {
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Ask your documents
-        </h1>
-        <Suspense
-          fallback={
-            <Status label="Checking connection…" dot="bg-muted" />
-          }
-        >
-          <ApiStatus />
-        </Suspense>
-      </header>
+    <div className="flex h-dvh flex-col">
+      <h1 className="sr-only">Ask your documents</h1>
       {/* Which chat is open comes from the address, known only in the browser. */}
       <Suspense>
-        <Workspace />
+        <Workspace>
+          <Suspense
+            fallback={<Status label="Checking connection…" dot="bg-muted" />}
+          >
+            <ApiStatus />
+          </Suspense>
+        </Workspace>
       </Suspense>
-    </main>
+    </div>
   );
 }

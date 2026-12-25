@@ -8,7 +8,8 @@ import {
   useState,
 } from "react";
 import { ExchangeView } from "@/components/exchange";
-import { ErrorText, mutedText, primaryButton } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { ErrorText, iconButton, mutedText } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
 
 const MAX_QUESTION_LENGTH = 2000; // the API's limit
@@ -55,30 +56,29 @@ export function Chat({
     event.currentTarget.form?.requestSubmit();
   }
 
-  const button = `self-end ${primaryButton} disabled:opacity-60`;
+  const newChat = !loading && !loadError && exchanges.length === 0;
 
   return (
-    <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col gap-6">
-      {loading && <p className="text-sm text-muted">Opening chat…</p>}
-      {loadError && <ErrorText>{loadError}</ErrorText>}
-      {!loading && !loadError && exchanges.length === 0 && (
-        <p className={mutedText}>
-          Answers come only from your documents, with the pages they came from.
-        </p>
-      )}
-      <div className="flex flex-col gap-10">
-        {exchanges.map((exchange) => (
-          <ExchangeView key={exchange.key} exchange={exchange} />
-        ))}
-        <div ref={end} className="scroll-mb-48" />
+    <section aria-label="Chat" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 py-6">
+          {loading && <p className="text-sm text-muted">Opening chat…</p>}
+          {loadError && <ErrorText>{loadError}</ErrorText>}
+          {newChat && (
+            <p className={mutedText}>
+              Answers come only from your documents, with the pages they came from.
+            </p>
+          )}
+          {exchanges.map((exchange) => (
+            <ExchangeView key={exchange.key} exchange={exchange} />
+          ))}
+          <div ref={end} />
+        </div>
       </div>
       <form
         onSubmit={submit}
-        className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background py-4"
+        className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-5 pb-4"
       >
-        <label htmlFor="question" className="text-sm font-medium">
-          {exchanges.length === 0 ? "Your question" : "Ask a follow-up"}
-        </label>
         {chosen.length > 0 && (
           <p className={`text-sm ${mutedText}`}>
             Asking only about {chosen.length} chosen{" "}
@@ -88,34 +88,39 @@ export function Chat({
             </button>
           </p>
         )}
-        <textarea
-          id="question"
-          rows={2}
-          maxLength={MAX_QUESTION_LENGTH}
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={submitOnEnter}
-          className="resize-y rounded-md border border-line bg-transparent p-3"
-        />
-        {asking ? (
-          <button
-            key="stop"
-            type="button"
-            onClick={stop}
-            className={button}
-          >
-            Stop
-          </button>
-        ) : (
-          <button
-            key="ask"
-            type="submit"
-            disabled={question.trim() === "" || loading}
-            className={button}
-          >
-            Ask
-          </button>
-        )}
+        <div className="flex items-end gap-2 rounded-xl border border-line p-2 focus-within:border-accent">
+          <textarea
+            aria-label={newChat ? "Your question" : "Ask a follow-up"}
+            placeholder={newChat ? "Ask about your documents" : "Ask a follow-up"}
+            rows={1}
+            maxLength={MAX_QUESTION_LENGTH}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={submitOnEnter}
+            className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
+          />
+          {asking ? (
+            <button
+              key="stop"
+              type="button"
+              aria-label="Stop"
+              onClick={stop}
+              className={iconButton}
+            >
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button
+              key="ask"
+              type="submit"
+              aria-label="Ask"
+              disabled={question.trim() === "" || loading}
+              className={iconButton}
+            >
+              <Icon name="arrowUp" />
+            </button>
+          )}
+        </div>
       </form>
     </section>
   );

@@ -49,7 +49,7 @@ This was tested on a Mac with 16 GB of memory. Allow about 20 GB of free disk sp
    make up
    ```
 
-7. **Open http://localhost:3000.** It should say “Connected” at the top.
+7. **Open http://localhost:3000.** A green dot at the end of the bar means everything is connected.
 
 Run every `make` command in this guide from the app's folder.
 
