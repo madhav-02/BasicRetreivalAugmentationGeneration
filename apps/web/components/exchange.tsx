@@ -1,8 +1,9 @@
 /** One question, with its answer, sources and feedback. */
 
 import Link from "next/link";
+import { memo, useMemo } from "react";
 import { Feedback } from "@/components/feedback";
-import { Source } from "@/components/source";
+import { type OpenSource, SourceChip } from "@/components/source";
 import { ErrorText, mutedText } from "@/components/ui";
 import type { Exchange } from "@/components/use-chat";
 import type { Citation } from "@/lib/ask";
@@ -10,10 +11,10 @@ import { AnswerText } from "@/lib/markdown";
 
 function Sources({
   citations,
-  messageId,
+  onOpen,
 }: {
   citations: Citation[];
-  messageId: string | null;
+  onOpen: ((citation: Citation) => void) | null;
 }) {
   return (
     <div className="flex flex-col gap-2 text-sm">
@@ -21,7 +22,7 @@ function Sources({
       <ol className="flex flex-wrap gap-2">
         {citations.map((citation) => (
           <li key={citation.number} className="min-w-0 max-w-full">
-            <Source citation={citation} messageId={messageId} />
+            <SourceChip citation={citation} onOpen={onOpen} />
           </li>
         ))}
       </ol>
@@ -29,8 +30,23 @@ function Sources({
   );
 }
 
-export function ExchangeView({ exchange }: { exchange: Exchange }) {
-  const { question, text, citations, state, error } = exchange;
+/** Remembered, so typing the next question doesn't draw every answer again. */
+export const ExchangeView = memo(function ExchangeView({
+  exchange,
+  onOpenSource,
+}: {
+  exchange: Exchange;
+  /** Must stay the same function between renders. */
+  onOpenSource: (source: OpenSource) => void;
+}) {
+  const { question, text, citations, state, error, messageId } = exchange;
+  const open = useMemo(
+    () =>
+      messageId === null
+        ? null
+        : (citation: Citation) => onOpenSource({ citation, messageId }),
+    [messageId, onOpenSource],
+  );
   return (
     <article className="flex flex-col gap-3" aria-busy={state === "writing"}>
       <h2 className="max-w-[85%] self-end rounded-2xl bg-surface px-4 py-2 wrap-anywhere whitespace-pre-wrap">
@@ -50,7 +66,7 @@ export function ExchangeView({ exchange }: { exchange: Exchange }) {
         )}
         {error && <ErrorText>{error}</ErrorText>}
         {citations.length > 0 && (
-          <Sources citations={citations} messageId={exchange.messageId} />
+          <Sources citations={citations} onOpen={open} />
         )}
       </div>
       {state !== "writing" && exchange.messageId !== null && (
@@ -72,4 +88,4 @@ export function ExchangeView({ exchange }: { exchange: Exchange }) {
       )}
     </article>
   );
-}
+});

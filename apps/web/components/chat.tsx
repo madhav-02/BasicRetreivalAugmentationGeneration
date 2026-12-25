@@ -10,6 +10,7 @@ import {
 } from "react";
 import { ExchangeView } from "@/components/exchange";
 import { Icon } from "@/components/icons";
+import { type OpenSource, SourcePanel } from "@/components/source";
 import { Welcome } from "@/components/start";
 import { ErrorText, iconButton, mutedText } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
@@ -42,6 +43,7 @@ export function Chat({
     openId,
     onSaved,
   );
+  const [source, setSource] = useState<OpenSource | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
 
   // Show the newest question when a chat is opened, and when one is asked.
@@ -69,76 +71,89 @@ export function Chat({
   const newChat = !loading && !loadError && exchanges.length === 0;
 
   return (
-    <section
-      aria-label="Chat"
-      className={`flex min-h-0 min-w-0 flex-1 flex-col ${newChat ? "justify-center overflow-y-auto" : ""}`}
-    >
-      <div className={newChat ? "" : "min-h-0 flex-1 overflow-y-auto"}>
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 py-6">
-          {loading && <p className="text-sm text-muted">Opening chat…</p>}
-          {loadError && <ErrorText>{loadError}</ErrorText>}
-          {newChat && (
-            <Welcome
-              documentCount={documentCount}
-              onAddDocuments={onAddDocuments}
-            />
-          )}
-          {exchanges.map((exchange) => (
-            <ExchangeView key={exchange.key} exchange={exchange} />
-          ))}
-          <div ref={end} />
-        </div>
-      </div>
-      <form
-        onSubmit={submit}
-        className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-5 pb-4"
+    <>
+      <section
+        aria-label="Chat"
+        className={`flex min-h-0 min-w-0 flex-1 flex-col ${newChat ? "justify-center overflow-y-auto" : ""}`}
       >
-        {chosen.length > 0 && (
-          <p className={`text-sm ${mutedText}`}>
-            Asking only about {chosen.length} chosen{" "}
-            {chosen.length === 1 ? "document" : "documents"}.{" "}
-            <button type="button" onClick={onClearChosen} className="underline">
-              Ask about all
-            </button>
-          </p>
-        )}
-        <div className="flex items-end gap-2 rounded-xl border border-line p-2 focus-within:border-accent">
-          <textarea
-            aria-label={newChat ? "Your question" : "Ask a follow-up"}
-            placeholder={newChat ? "Ask about your documents" : "Ask a follow-up"}
-            rows={1}
-            maxLength={MAX_QUESTION_LENGTH}
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            onKeyDown={submitOnEnter}
-            className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
-          />
-          {asking ? (
-            <button
-              key="stop"
-              type="button"
-              aria-label="Stop"
-              onClick={stop}
-              className={iconButton}
-            >
-              <Icon name="stop" />
-            </button>
-          ) : (
-            <button
-              key="ask"
-              type="submit"
-              aria-label="Ask"
-              disabled={question.trim() === "" || loading}
-              className={iconButton}
-            >
-              <Icon name="arrowUp" />
-            </button>
-          )}
+        <div className={newChat ? "" : "min-h-0 flex-1 overflow-y-auto"}>
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 py-6">
+            {loading && <p className="text-sm text-muted">Opening chat…</p>}
+            {loadError && <ErrorText>{loadError}</ErrorText>}
+            {newChat && (
+              <Welcome
+                documentCount={documentCount}
+                onAddDocuments={onAddDocuments}
+              />
+            )}
+            {exchanges.map((exchange) => (
+              <ExchangeView
+                key={exchange.key}
+                exchange={exchange}
+                onOpenSource={setSource}
+              />
+            ))}
+            <div ref={end} />
+          </div>
         </div>
-      </form>
-      {newChat && (
-        <div className="mx-auto w-full max-w-3xl px-5 py-4">{recent}</div>
+        <form
+          onSubmit={submit}
+          className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-5 pb-4"
+        >
+          {chosen.length > 0 && (
+            <p className={`text-sm ${mutedText}`}>
+              Asking only about {chosen.length} chosen{" "}
+              {chosen.length === 1 ? "document" : "documents"}.{" "}
+              <button type="button" onClick={onClearChosen} className="underline">
+                Ask about all
+              </button>
+            </p>
+          )}
+          <div className="flex items-end gap-2 rounded-xl border border-line p-2 focus-within:border-accent">
+            <textarea
+              aria-label={newChat ? "Your question" : "Ask a follow-up"}
+              placeholder={newChat ? "Ask about your documents" : "Ask a follow-up"}
+              rows={1}
+              maxLength={MAX_QUESTION_LENGTH}
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={submitOnEnter}
+              className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
+            />
+            {asking ? (
+              <button
+                key="stop"
+                type="button"
+                aria-label="Stop"
+                onClick={stop}
+                className={iconButton}
+              >
+                <Icon name="stop" />
+              </button>
+            ) : (
+              <button
+                key="ask"
+                type="submit"
+                aria-label="Ask"
+                disabled={question.trim() === "" || loading}
+                className={iconButton}
+              >
+                <Icon name="arrowUp" />
+              </button>
+            )}
+          </div>
+        </form>
+        {newChat && (
+          <div className="mx-auto w-full max-w-3xl px-5 py-4">{recent}</div>
+        )}
+      </section>
+      {source !== null && (
+        <SourcePanel
+          key={`${source.messageId}-${source.citation.number}`}
+          source={source}
+          onClose={() => setSource(null)}
+        />
       )}
-    </section>
+    </>
   );
 }
