@@ -57,31 +57,31 @@ Run every `make` command in this guide from the app's folder.
 
 ### Add documents
 
-Choose **Upload file**. PDF, Word (.docx), Markdown and text files work, up to 50 MB and 200 pages. Scanned PDFs work too.
+Open **Documents**, then drop files in or choose them, several at once if you like. PDF, Word (.docx), Markdown and text files work, up to 50 MB and 200 pages. Scanned PDFs work too.
 
-You can ask about a document once it says **Ready**. A 60-page PDF takes about two minutes, longer if it is scanned or Voyage makes the app wait. You can close the page meanwhile.
+Files are read one at a time, and each shows how many are ahead of it. You can ask about a document once it says **Ready**. A 60-page PDF takes about two minutes, longer if it is scanned or Voyage makes the app wait. You can close the page meanwhile.
 
 If it says **Failed**, the reason is shown next to it. Fix that if you can, then choose **Try again**.
 
 ### Ask questions
 
-Type a question and choose **Ask**. The first answer after a break takes longer, while the model loads.
+Type a question and press Enter. The first answer after a break takes longer, while the model loads.
 
 - **Be specific.** “How many days of annual leave do full-time staff get?” works better than “leave?”.
 - **Ask follow-ups** in the same chat, such as “When do they expire?”. For a new subject, choose **New chat**.
-- **Ask about certain documents only** by ticking them in the list first.
+- **Ask about certain documents only** by choosing **All documents** under the question and ticking the ones you want. The chat remembers them.
 
 The app answers only from your documents. If it says it couldn't find the answer, try the words the document itself uses.
 
 ### Check the answer
 
-**Answers can be wrong**, so check anything that matters. Numbers such as [1] show where each statement came from. Choose one to see the passage and, for a PDF, its page with the passage highlighted.
+**Answers can be wrong**, so check anything that matters. Numbers such as [1] show where each statement came from. Point at one to preview the passage. Choose it to open the source beside the answer: for a PDF, its page with the passage highlighted.
 
 **How was this answered?**, under an answer, shows which passages were found, which ones the model read, how long it took and what it cost. 👍 and 👎 are only saved on your computer.
 
 ### Delete
 
-Deleting a document removes its file and text, also from the sources in your chats. Answers already given stay, so delete those chats too if they contain something private. **Backups made before then still contain it** until they are deleted (see [Backups](#backups)).
+After deleting a document you have 10 seconds to undo it. Deleting removes its file and text, also from the sources in your chats. Answers already given stay, so delete those chats too if they contain something private. **Backups made before then still contain it** until they are deleted (see [Backups](#backups)).
 
 ## Start, stop and update
 
