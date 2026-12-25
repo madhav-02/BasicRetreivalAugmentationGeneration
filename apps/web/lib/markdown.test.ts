@@ -41,3 +41,14 @@ test("a malicious answer does nothing", () => {
   assert.ok(!html.includes("javascript:"), html);
   assert.ok(html.includes("tax site (https://evil.example/c)"), html);
 });
+
+test("draws citation markers, but not in code", () => {
+  const html = renderToStaticMarkup(
+    createElement(AnswerText, {
+      text: "Up to **12 weeks [1]**[2], see `list[3]`.",
+      citation: (number: number) => createElement("button", null, number),
+    }),
+  );
+  assert.match(html, /12 weeks <button>1<\/button><\/strong><button>2<\/button>, see/);
+  assert.match(html, /list\[3\]/);
+});

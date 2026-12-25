@@ -7,7 +7,7 @@
  * clickable, for the same reason, but their address is shown.
  */
 
-import { createElement as h, type ReactNode } from "react";
+import { createElement as h, type ReactNode, useMemo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -57,10 +57,66 @@ const components: Components = {
   ),
 };
 
-export function AnswerText({ text }: { text: string }) {
+type Node = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, string>;
+  children?: Node[];
+};
+
+const MARKER = /\[(\d+)\]/;
+
+/** Turns the text "[2]" into an element, outside code. No other text can make a <sup>. */
+function markCitations() {
+  return function walk(node: Node) {
+    if (node.tagName === "code") return;
+    node.children = node.children?.flatMap((child) => {
+      if (child.type !== "text") {
+        walk(child);
+        return [child];
+      }
+      // Splitting on a pattern with a group gives: text, number, text, number, text…
+      return (child.value ?? "").split(MARKER).map((part, i): Node =>
+        i % 2 === 0
+          ? { type: "text", value: part }
+          : {
+              type: "element",
+              tagName: "sup",
+              properties: {},
+              children: [{ type: "text", value: part }],
+            },
+      );
+    });
+  };
+}
+
+/**
+ * `citation` draws the marker of a source, such as [2]. Must stay the same function between
+ * renders. Without it, markers stay plain text.
+ */
+export function AnswerText({
+  text,
+  citation,
+}: {
+  text: string;
+  citation?: (number: number) => ReactNode;
+}) {
+  const drawn = useMemo(
+    (): Components =>
+      citation === undefined
+        ? components
+        : { ...components, sup: ({ children }) => citation(Number(children)) },
+    [citation],
+  );
   return h(
     "div",
     { className: "flex flex-col gap-3 leading-relaxed wrap-anywhere" },
-    h(Markdown, { remarkPlugins: [remarkGfm], components, children: text }),
+    h(Markdown, {
+      remarkPlugins: [remarkGfm],
+      rehypePlugins: citation === undefined ? [] : [markCitations],
+      components: drawn,
+      children: text,
+    }),
   );
 }

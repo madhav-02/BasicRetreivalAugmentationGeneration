@@ -1,8 +1,9 @@
 /** One question, with its answer, sources and feedback. */
 
 import Link from "next/link";
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { Feedback } from "@/components/feedback";
+import { CitationMark } from "@/components/citation-mark";
 import { type OpenSource, SourceChip } from "@/components/source";
 import { ErrorText, mutedText } from "@/components/ui";
 import type { Exchange } from "@/components/use-chat";
@@ -47,13 +48,22 @@ export const ExchangeView = memo(function ExchangeView({
         : (citation: Citation) => onOpenSource({ citation, messageId }),
     [messageId, onOpenSource],
   );
+  const mark = useCallback(
+    (number: number) => {
+      const citation = citations.find((c) => c.number === number);
+      // While the answer is being written, its sources aren't known yet.
+      if (citation === undefined) return `[${number}]`;
+      return <CitationMark citation={citation} onOpen={open} />;
+    },
+    [citations, open],
+  );
   return (
     <article className="flex flex-col gap-3" aria-busy={state === "writing"}>
       <h2 className="max-w-[85%] self-end rounded-2xl bg-surface px-4 py-2 wrap-anywhere whitespace-pre-wrap">
         {question}
       </h2>
       <div aria-live="polite" className="flex flex-col gap-3">
-        {text !== "" && <AnswerText text={text} />}
+        {text !== "" && <AnswerText text={text} citation={mark} />}
         {state === "writing" && text === "" && (
           <p className={`text-sm ${mutedText}`}>
             {exchange.status}
