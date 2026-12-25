@@ -93,6 +93,16 @@ export function Workspace({ children }: { children: ReactNode }) {
     if (!window.matchMedia("(min-width: 48rem)").matches) setChatsOpen(false);
   }
 
+  function toggleHistory() {
+    setChatsOpen((shown) => !shown);
+  }
+
+  /** Back to the open chat. Already there, it opens and closes the history. */
+  function showChats() {
+    if (view === "chat") toggleHistory();
+    else changeAddress({ view: "chat" }, "pushState");
+  }
+
   function showDocuments() {
     if (view !== "documents") changeAddress({ view: "documents" }, "pushState");
   }
@@ -112,7 +122,7 @@ export function Workspace({ children }: { children: ReactNode }) {
         view={view}
         chatsOpen={chatsOpen}
         onNewChat={() => show(null)}
-        onToggleChats={() => setChatsOpen((shown) => !shown)}
+        onChats={showChats}
         onDocuments={showDocuments}
       >
         {children}
@@ -128,7 +138,7 @@ export function Workspace({ children }: { children: ReactNode }) {
           <ChatList
             chats={chats}
             error={error}
-            openId={open.id}
+            openId={view === "chat" ? open.id : null}
             onOpen={show}
             onDeleted={(id) => {
               if (id === open.id) show(null);
@@ -138,7 +148,7 @@ export function Workspace({ children }: { children: ReactNode }) {
         </aside>
         <HistoryHandle
           open={chatsOpen}
-          onToggle={() => setChatsOpen((shown) => !shown)}
+          onToggle={toggleHistory}
         />
         {/* Only hidden, so an answer being written carries on. */}
         <main

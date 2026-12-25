@@ -12,6 +12,7 @@ function BarButton({
 }: {
   icon: IconName;
   label: string;
+  /** This is where you are. Only one button at a time, so it stays clear. */
   active?: boolean;
   /** For a button that opens and closes something. */
   expanded?: boolean;
@@ -23,7 +24,7 @@ function BarButton({
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-expanded={expanded}
-      className={`flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-[11px] hover:bg-line ${active || expanded ? "bg-line" : "text-muted"}`}
+      className={`flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-[11px] hover:bg-line ${active ? "bg-line" : "text-muted"}`}
     >
       <Icon name={icon} />
       {label}
@@ -36,14 +37,14 @@ export function Bar({
   view,
   chatsOpen,
   onNewChat,
-  onToggleChats,
+  onChats,
   onDocuments,
   children,
 }: {
   view: View;
   chatsOpen: boolean;
   onNewChat: () => void;
-  onToggleChats: () => void;
+  onChats: () => void;
   onDocuments: () => void;
   /** Shown at the end of the bar. */
   children: ReactNode;
@@ -57,8 +58,9 @@ export function Bar({
       <BarButton
         icon="chat"
         label="Chats"
+        active={view === "chat"}
         expanded={chatsOpen}
-        onClick={onToggleChats}
+        onClick={onChats}
       />
       <BarButton
         icon="folder"

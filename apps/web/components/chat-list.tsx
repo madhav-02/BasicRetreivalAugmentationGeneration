@@ -14,6 +14,7 @@ export function ChatList({
 }: {
   chats: Conversation[] | null;
   error: string | null;
+  /** The chat on screen, if any. */
   openId: string | null;
   onOpen: (id: string) => void;
   onDeleted: (id: string) => void;
