@@ -36,7 +36,7 @@ export function ChatList({
   return (
     <nav aria-labelledby="chats" className="flex flex-col gap-3">
       <h2 id="chats" className="font-semibold">
-        Chats
+        Chat history
       </h2>
       {problem && (
         <ErrorText>{problem}</ErrorText>

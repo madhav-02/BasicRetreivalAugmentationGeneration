@@ -6,10 +6,11 @@ import { Bar, type View } from "@/components/bar";
 import { Chat } from "@/components/chat";
 import { ChatList } from "@/components/chat-list";
 import { Documents } from "@/components/documents";
+import { Icon } from "@/components/icons";
+import { RecentChats } from "@/components/start";
 import { UndoList } from "@/components/undo-list";
 import { useDeletions } from "@/components/use-deletions";
 import { useDocuments } from "@/components/use-documents";
-import { RecentChats } from "@/components/start";
 import { useUploads } from "@/components/use-uploads";
 import { type Conversation, listConversations } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
@@ -25,6 +26,32 @@ function changeAddress(
   if (view === "chat") address.delete("view");
   else if (view !== undefined) address.set("view", view);
   window.history[how](null, "", address.size === 0 ? "/" : `/?${address}`);
+}
+
+/** The arrow on the edge of the chat history. A phone has only the Chats button. */
+function HistoryHandle({
+  open,
+  onToggle,
+}: {
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const label = open ? "Hide chat history" : "Show chat history";
+  return (
+    <div className="relative z-10 w-0 max-md:hidden">
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        aria-controls="chat-history"
+        onClick={onToggle}
+        className="absolute top-1/2 -left-px flex h-14 w-5 -translate-y-1/2 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface text-muted hover:bg-line hover:text-foreground"
+      >
+        <Icon name={open ? "chevronLeft" : "chevronRight"} size={16} />
+      </button>
+    </div>
+  );
 }
 
 /** The whole app. `children` is shown at the end of the bar. */
@@ -89,21 +116,29 @@ export function Workspace({ children }: { children: ReactNode }) {
       >
         {children}
       </Bar>
-      <div className="relative flex min-h-0 min-w-0 flex-1">
-        {chatsOpen && (
-          <aside className="absolute inset-0 z-10 overflow-y-auto border-r border-line bg-surface p-4 md:static md:w-64 md:shrink-0">
-            <ChatList
-              chats={chats}
-              error={error}
-              openId={open.id}
-              onOpen={show}
-              onDeleted={(id) => {
-                if (id === open.id) show(null);
-                refresh();
-              }}
-            />
-          </aside>
-        )}
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        {/* Closed, it waits just out of view: a negative margin as wide as itself lets the
+            chat take its place. On a phone it slides over the chat instead. */}
+        <aside
+          id="chat-history"
+          inert={!chatsOpen}
+          className={`absolute inset-0 z-10 overflow-y-auto border-r border-line bg-surface p-4 transition-[translate,margin] duration-250 ease-out motion-reduce:transition-none md:static md:w-64 md:shrink-0 ${chatsOpen ? "" : "max-md:-translate-x-full md:-ml-64"}`}
+        >
+          <ChatList
+            chats={chats}
+            error={error}
+            openId={open.id}
+            onOpen={show}
+            onDeleted={(id) => {
+              if (id === open.id) show(null);
+              refresh();
+            }}
+          />
+        </aside>
+        <HistoryHandle
+          open={chatsOpen}
+          onToggle={() => setChatsOpen((shown) => !shown)}
+        />
         {/* Only hidden, so an answer being written carries on. */}
         <main
           className={`min-w-0 flex-1 overflow-hidden ${view === "chat" ? "flex" : "hidden"}`}
