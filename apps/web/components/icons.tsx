@@ -1,0 +1,38 @@
+/** Small line icons. They are decoration, so the buttons they sit on need their own names. */
+
+const PATHS = {
+  arrowUp: "M12 19V5M5 12l7-7 7 7",
+  chat: "M4 5h16v11H10l-5 4v-4H4z",
+  chevronLeft: "M15 5l-7 7 7 7",
+  chevronRight: "M9 5l7 7-7 7",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  close: "M6 6l12 12M18 6L6 18",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  file: "M6 3h8l5 5v13H6zM14 3v5h5",
+  folder: "M3 6h6l2 2h10v11H3z",
+  plus: "M12 5v14M5 12h14",
+  stop: "M7 7h10v10H7z",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
