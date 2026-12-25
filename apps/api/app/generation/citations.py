@@ -15,8 +15,9 @@ from app.retrieval.search import Hit
 # [2], [1][3], [1, 3] or [1-3]. Up to three digits, so a bracketed year like [2024] is
 # left alone instead of being mistaken for a citation.
 MARKER = re.compile(r"\[\s*(\d{1,3}(?:\s*[,\u2013-]\s*\d{1,3})*)\s*\]")
-# A run of markers written side by side, such as [1][3] or [2] [4].
-MARKER_RUN = re.compile(rf"(?:{MARKER.pattern}(?:[ \t]*))+")
+# A run of markers written side by side, such as [1][3] or [2] [4], with the spaces around it.
+MARKER_RUN = re.compile(rf"[ \t]*(?:{MARKER.pattern}[ \t]*)+")
+PUNCTUATION = tuple(".,;:!?")
 # Longest range expanded, so a mistake like [1-999] can't produce a huge list.
 MAX_RANGE = 20
 
@@ -62,12 +63,18 @@ def resolve_citations(text: str, passages: Sequence[Hit]) -> CitedAnswer:
                 number = new_numbers.setdefault(cited, len(new_numbers) + 1)
                 if number not in shown:
                     shown.append(number)
-        trailing = run.group(0)[len(run.group(0).rstrip()) :]
-        return "".join(f"[{n}]" for n in sorted(shown)) + trailing if shown else ""
+        whole = run.group(0)
+        before = whole[: len(whole) - len(whole.lstrip())]
+        after = whole[len(whole.rstrip()) :]
+        ends_clause = text[run.end() : run.end() + 1] in PUNCTUATION
+        if shown:
+            markers = "".join(f"[{n}]" for n in sorted(shown))
+            return before + markers + ("" if ends_clause else after)
+        # Without its markers, only one of the spaces around them is needed, or none before a
+        # full stop: "25 days [9]." -> "25 days."
+        return "" if ends_clause else before or after
 
-    rewritten = MARKER_RUN.sub(rewrite, text)
-    # Removing a marker can leave a space before punctuation: "leave ." -> "leave."
-    rewritten = re.sub(r"[ \t]+([.,;:!?])", r"\1", rewritten).strip()
+    rewritten = MARKER_RUN.sub(rewrite, text).strip()
     citations = [
         Citation(number, passages[cited - 1])
         for cited, number in sorted(new_numbers.items(), key=lambda item: item[1])

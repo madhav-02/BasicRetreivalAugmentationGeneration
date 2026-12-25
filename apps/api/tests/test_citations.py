@@ -53,6 +53,11 @@ def test_removing_a_marker_mid_sentence_keeps_spacing() -> None:
     assert resolve("Leave [9] is 25 days [1].").text == "Leave is 25 days [1]."
 
 
+def test_spaces_that_have_nothing_to_do_with_a_marker_are_kept() -> None:
+    text = "Use a .pdf file of about .5 MB [1]."
+    assert resolve(text).text == text
+
+
 def test_years_and_ordinary_brackets_are_left_alone() -> None:
     text = "The 2019 manual [2024 edition] says so [1]."
     assert resolve(text).text == "The 2019 manual [2024 edition] says so [1]."
