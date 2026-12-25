@@ -69,7 +69,7 @@ def test_an_answer_can_be_traced(client: TestClient, use: Use) -> None:
     assert trace.versions["answer_model"] == "scripted"
     assert trace.versions["prompt"] == PROMPT_VERSION
     assert trace.versions["embedding_model"] == MODEL
-    assert trace.versions["search"]["passages"] == 8
+    assert trace.versions["search"]["passages"] == 5
 
 
 def test_no_document_text_is_kept(client: TestClient, use: Use) -> None:

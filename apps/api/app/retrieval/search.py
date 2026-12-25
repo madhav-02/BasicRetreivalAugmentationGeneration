@@ -17,8 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Chunk, Document, DocumentStatus
 
-# How many passages a search returns. The answer step will narrow these down later.
-DEFAULT_LIMIT = 8
+# How many passages a search returns, all of which the model reads. On the test questions,
+# everything needed was in the first 5. More only slows the model down and distracts it.
+DEFAULT_LIMIT = 5
 
 
 @dataclass(frozen=True)

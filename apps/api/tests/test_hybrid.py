@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.embeddings import Embeddings, InputType
-from app.retrieval.hybrid import fuse, search_question
+from app.retrieval.hybrid import UNRANKED_LIMIT, fuse, search_question
 from app.retrieval.rerank import Ranking, RerankError
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
@@ -39,7 +39,7 @@ def test_meaning_counts_for_more_than_keywords() -> None:
 
 def test_the_best_keyword_match_makes_the_list_even_if_meaning_missed_it() -> None:
     by_meaning = "".join(chr(ord("A") + n) for n in range(40))
-    assert "~" in fused(by_meaning, "~", limit=DEFAULT_LIMIT)
+    assert "~" in fused(by_meaning, "~", limit=UNRANKED_LIMIT)
 
 
 @pytest.mark.parametrize(
@@ -95,7 +95,7 @@ def test_question_is_embedded_as_a_query_and_searched() -> None:
 
 @pytest.mark.usefixtures("library")
 def test_question_search_respects_the_limit() -> None:
-    assert DEFAULT_LIMIT == 8
+    assert DEFAULT_LIMIT == 5
     assert len(ask(QuestionEmbedder(LEAVE), "leave?", limit=1)) == 1
 
 
@@ -164,4 +164,6 @@ def test_reranking_decides_the_order_and_a_failure_keeps_the_merged_one() -> Non
     assert len(merged) == 2
     # Taken from further down than the 2 asked for, so more than those were reranked.
     assert asyncio.run(run(Reversing()))[0] not in merged
-    assert asyncio.run(run(Reversing(fails=True))) == merged
+    unranked = asyncio.run(run(Reversing(fails=True)))
+    assert unranked[:2] == merged
+    assert len(unranked) > 2  # a less exact order, so more of them

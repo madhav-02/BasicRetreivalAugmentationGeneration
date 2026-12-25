@@ -81,7 +81,7 @@ def test_every_question_is_searched_answered_and_judged(
         "Office opens at 9",
     ]
     text = report(run)
-    assert "recall@8           100.0%" in text
+    assert "recall@5           100.0%" in text
     assert "MRR                1.000" in text
     assert "correct answers    0.0% (0 of 2)" in text
     assert "backed by sources  100.0% (3 of 3)" in text

@@ -42,6 +42,9 @@ KEYWORD_WEIGHT = 0.7
 # How many of the merged passages are reranked. 40 did no better on the test questions, and
 # is more than Voyage accepts at once from an account without a payment method.
 RERANK_CANDIDATES = 20
+# How many are used if reranking fails. The merged order is less exact, so a few more are
+# needed: the best match for a rare code can be as low as sixth in it.
+UNRANKED_LIMIT = 8
 
 
 def fuse(by_meaning: Sequence[Hit], by_keyword: Sequence[Hit], limit: int) -> list[Hit]:
@@ -89,7 +92,7 @@ async def find_passages(
     trace: Trace | None = None,
 ) -> list[Hit]:
     """Searches both ways, then has the best candidates reranked. If that fails, or there is
-    no reranker, the merged order is used."""
+    no reranker, the merged order is used, with a few more passages if it failed."""
     trace = trace or Trace()
     trace.versions["search"] = {
         "candidates": CANDIDATES,
@@ -111,6 +114,7 @@ async def find_passages(
         except RerankError as error:
             logger.warning("Using the merged order: %s", error)
             trace.rerank_error = str(error)
+            limit = max(limit, UNRANKED_LIMIT)
         else:
             hits = ranking.hits
             trace.tokens["rerank"] = ranking.tokens
