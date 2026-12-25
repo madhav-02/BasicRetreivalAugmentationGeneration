@@ -8,6 +8,8 @@ To see what was read from a file: python -m app.ingestion.reading some-file
 
 import re
 import sys
+from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +22,7 @@ from app.ingestion.parsing import (
     parse_pdf,
     word_to_markdown,
 )
+from app.text import storable
 
 # Settings some tools keep at the top of a Markdown file, between two lines of dashes.
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---(?:\n|\Z)", re.DOTALL)
@@ -27,9 +30,12 @@ FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---(?:\n|\Z)", re.DOTALL)
 
 def parse_document(path: Path) -> ParsedDocument:
     """Reads a stored file. Its extension says what kind it is."""
+    pages: int | None = None
+    blocks: Sequence[Block]
     match path.suffix:
         case ".pdf":
-            return parse_pdf(path)
+            pdf = parse_pdf(path)
+            pages, blocks = pdf.page_count, pdf.blocks
         case ".docx":
             blocks = read_markdown(check_text_length(word_to_markdown(path)))
         case ".md":
@@ -38,9 +44,15 @@ def parse_document(path: Path) -> ParsedDocument:
             blocks = read_text(check_text_length(decode(path.read_bytes())))
         case other:
             raise ValueError(f"No reader for {other} files")
-    if not blocks:
+    cleaned = tuple(b for b in map(_storable, blocks) if b.text)
+    if not cleaned:
         raise ParsingError("No text found in this file")
-    return ParsedDocument(page_count=None, blocks=tuple(blocks))
+    return ParsedDocument(pages, cleaned)
+
+
+def _storable(block: Block) -> Block:
+    headings = tuple(storable(h) for h in block.headings)
+    return replace(block, text=storable(block.text).strip(), headings=headings)
 
 
 def decode(data: bytes) -> str:

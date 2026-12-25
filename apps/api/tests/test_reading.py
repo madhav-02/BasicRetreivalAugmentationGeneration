@@ -5,9 +5,9 @@ import docx
 import pypdfium2
 import pytest
 
-from app.ingestion import parsing
+from app.ingestion import parsing, reading
 from app.ingestion.chunking import chunk_blocks
-from app.ingestion.parsing import ParsingError
+from app.ingestion.parsing import Block, ParsedDocument, ParsingError
 from app.ingestion.reading import decode, parse_document, read_markdown, read_text
 from app.settings import get_settings
 
@@ -51,6 +51,16 @@ def test_markdown_keeps_its_structure() -> None:
         ("text", expenses, "```\n# not a heading\n```"),
         ("text", ("Leave",), "25 days."),
     ]
+
+
+def test_characters_the_database_refuses_are_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    blocks = (
+        Block("text", "25\x00 days\ud800", ("Lea\x00ve",), 1, 1),
+        Block("text", "\x00", ("Leave",), 1, 1),
+    )
+    monkeypatch.setattr(reading, "parse_pdf", lambda path: ParsedDocument(2, blocks))
+    parsed = parse_document(Path("handbook.pdf"))
+    assert parsed == ParsedDocument(2, (Block("text", "25 days", ("Leave",), 1, 1),))
 
 
 def test_text_is_read_by_paragraph() -> None:

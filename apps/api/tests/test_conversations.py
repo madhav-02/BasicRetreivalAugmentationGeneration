@@ -145,7 +145,7 @@ def test_feedback_is_stored_with_its_answer(client: TestClient, use: Use) -> Non
         return message["helpful"], message["feedback_note"]
 
     assert stored() == (None, None)
-    assert client.put(url, json={"helpful": False, "note": " Old rate "}).status_code == 204
+    assert client.put(url, json={"helpful": False, "note": " Old\x00 rate "}).status_code == 204
     assert stored() == (False, "Old rate")
     assert client.put(url, json={"helpful": True}).status_code == 204
     assert stored() == (True, None)

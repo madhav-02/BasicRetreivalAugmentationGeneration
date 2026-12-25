@@ -12,6 +12,7 @@ from app.db.session import SessionDep
 from app.ingestion.storage import document_path
 from app.pages import PageError, PageNotFoundError, draw_page
 from app.settings import get_settings
+from app.text import StorableText
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ class MessageOut(BaseModel):
 
 class Feedback(BaseModel):
     helpful: bool | None  # empty takes it back
-    note: str | None = Field(default=None, max_length=2000)
+    note: StorableText | None = Field(default=None, max_length=2000)
 
 
 class ConversationDetail(ConversationOut):

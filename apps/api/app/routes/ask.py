@@ -45,6 +45,7 @@ from app.retrieval.hybrid import search_question
 from app.retrieval.rerank import Reranker, VoyageReranker
 from app.retrieval.search import Hit
 from app.routes.conversations import CitationOut
+from app.text import StorableText
 from app.tracing import Trace
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ READING_NOTICE = "Reading what was found…"
 
 
 class Question(BaseModel):
-    question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
+    question: StorableText = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     conversation_id: UUID | None = None  # leave out to start a new one
     # Leave out to search every document.
     document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=1000)
