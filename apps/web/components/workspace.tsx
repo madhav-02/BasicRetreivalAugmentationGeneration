@@ -37,7 +37,6 @@ export function Workspace({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState({ key: 0, id: fromAddress });
   const [chats, setChats] = useState<Conversation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -106,10 +105,8 @@ export function Workspace({ children }: { children: ReactNode }) {
           <Chat
             key={open.key}
             openId={open.id}
-            chosen={chosen}
-            onClearChosen={() => setChosen([])}
             onSaved={saved}
-            documentCount={documents?.length ?? null}
+            documents={documents}
             onAddDocuments={showDocuments}
             recent={<RecentChats chats={chats ?? []} onOpen={show} />}
           />
@@ -121,13 +118,6 @@ export function Workspace({ children }: { children: ReactNode }) {
                 documents={documents}
                 error={documentsError}
                 reload={reload}
-                chosen={chosen}
-                onChoose={(id, yes) =>
-                  setChosen((ids) => {
-                    const others = ids.filter((other) => other !== id);
-                    return yes ? [...others, id] : others;
-                  })
-                }
               />
             </div>
           </main>

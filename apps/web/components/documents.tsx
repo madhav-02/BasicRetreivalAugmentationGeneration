@@ -27,13 +27,9 @@ const STATUS: Record<DocumentStatus, { label: string; dot: string }> = {
 
 function DocumentRow({
   document,
-  chosen,
-  onChoose,
   onChanged,
 }: {
   document: Document;
-  chosen: boolean;
-  onChoose: (chosen: boolean) => void;
   onChanged: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -59,15 +55,9 @@ function DocumentRow({
   return (
     <li className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0">
-        <label className="flex items-center gap-2" title={document.filename}>
-          <input
-            type="checkbox"
-            checked={chosen}
-            disabled={document.status !== "ready"}
-            onChange={(event) => onChoose(event.target.checked)}
-          />
-          <span className="truncate font-medium">{document.filename}</span>
-        </label>
+        <p className="truncate font-medium" title={document.filename}>
+          {document.filename}
+        </p>
         <p className={`text-sm ${mutedText}`}>
           {formatSize(document.size_bytes)}
           {pages !== null && ` · ${pages} ${pages === 1 ? "page" : "pages"}`}
@@ -97,12 +87,7 @@ function DocumentRow({
               <button
                 type="button"
                 disabled={working}
-                onClick={() =>
-                  run(async (id) => {
-                    await deleteDocument(id);
-                    onChoose(false);
-                  })
-                }
+                onClick={() => run(deleteDocument)}
                 className={`${smallButton} ${dangerText}`}
               >
                 Delete
@@ -149,15 +134,10 @@ export function Documents({
   documents,
   error,
   reload,
-  chosen,
-  onChoose,
 }: {
   documents: Document[] | null;
   error: string | null;
   reload: () => void;
-  /** The documents to ask within. Empty means all of them. */
-  chosen: string[];
-  onChoose: (id: string, chosen: boolean) => void;
 }) {
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -214,22 +194,15 @@ export function Documents({
           file to get started.
         </p>
       ) : (
-        <>
-          <p className={`text-sm ${mutedText}`}>
-            Tick documents to ask only about those.
-          </p>
           <ul className="divide-y divide-line">
             {documents.map((document) => (
               <DocumentRow
                 key={document.id}
                 document={document}
-                chosen={chosen.includes(document.id)}
-                onChoose={(yes) => onChoose(document.id, yes)}
                 onChanged={reload}
               />
             ))}
           </ul>
-        </>
       )}
     </section>
   );

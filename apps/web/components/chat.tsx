@@ -8,37 +8,35 @@ import {
   useRef,
   useState,
 } from "react";
+import { DocumentPicker } from "@/components/document-picker";
 import { ExchangeView } from "@/components/exchange";
 import { Icon } from "@/components/icons";
 import { type OpenSource, SourcePanel } from "@/components/source";
 import { Welcome } from "@/components/start";
-import { ErrorText, iconButton, mutedText } from "@/components/ui";
+import { ErrorText, iconButton } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
+import type { Document } from "@/lib/documents";
 
 const MAX_QUESTION_LENGTH = 2000; // the API's limit
 
 /** One conversation. `openId` is read when it first appears; null starts a new one. */
 export function Chat({
   openId,
-  chosen,
-  onClearChosen,
   onSaved,
-  documentCount,
+  documents,
   onAddDocuments,
   recent,
 }: {
   openId: string | null;
-  /** The documents to ask within. Empty means all of them. */
-  chosen: string[];
-  onClearChosen: () => void;
   onSaved: (id: string) => void;
   /** Null while they are loading. */
-  documentCount: number | null;
+  documents: Document[] | null;
   onAddDocuments: () => void;
   /** Shown below the question box of a new chat. */
   recent: ReactNode;
 }) {
   const [question, setQuestion] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
   const { exchanges, loading, loadError, asking, send, stop } = useChat(
     openId,
     onSaved,
@@ -50,6 +48,11 @@ export function Chat({
   useEffect(() => {
     if (exchanges.length > 0) end.current?.scrollIntoView({ block: "nearest" });
   }, [exchanges.length]);
+
+  // Without the ones deleted since.
+  const chosen = picked.filter(
+    (id) => documents === null || documents.some((d) => d.id === id),
+  );
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -82,7 +85,7 @@ export function Chat({
             {loadError && <ErrorText>{loadError}</ErrorText>}
             {newChat && (
               <Welcome
-                documentCount={documentCount}
+                documentCount={documents?.length ?? null}
                 onAddDocuments={onAddDocuments}
               />
             )}
@@ -100,16 +103,7 @@ export function Chat({
           onSubmit={submit}
           className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-5 pb-4"
         >
-          {chosen.length > 0 && (
-            <p className={`text-sm ${mutedText}`}>
-              Asking only about {chosen.length} chosen{" "}
-              {chosen.length === 1 ? "document" : "documents"}.{" "}
-              <button type="button" onClick={onClearChosen} className="underline">
-                Ask about all
-              </button>
-            </p>
-          )}
-          <div className="flex items-end gap-2 rounded-xl border border-line p-2 focus-within:border-accent">
+          <div className="flex flex-col gap-1 rounded-xl border border-line p-2 focus-within:border-accent">
             <textarea
               aria-label={newChat ? "Your question" : "Ask a follow-up"}
               placeholder={newChat ? "Ask about your documents" : "Ask a follow-up"}
@@ -118,29 +112,36 @@ export function Chat({
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={submitOnEnter}
-              className="field-sizing-content max-h-48 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none"
+              className="field-sizing-content max-h-48 resize-none bg-transparent px-2 py-1.5 outline-none"
             />
-            {asking ? (
-              <button
-                key="stop"
-                type="button"
-                aria-label="Stop"
-                onClick={stop}
-                className={iconButton}
-              >
-                <Icon name="stop" />
-              </button>
-            ) : (
-              <button
-                key="ask"
-                type="submit"
-                aria-label="Ask"
-                disabled={question.trim() === "" || loading}
-                className={iconButton}
-              >
-                <Icon name="arrowUp" />
-              </button>
-            )}
+            <div className="flex items-end justify-between gap-2">
+              <DocumentPicker
+                documents={documents ?? []}
+                chosen={chosen}
+                onChange={setPicked}
+              />
+              {asking ? (
+                <button
+                  key="stop"
+                  type="button"
+                  aria-label="Stop"
+                  onClick={stop}
+                  className={iconButton}
+                >
+                  <Icon name="stop" />
+                </button>
+              ) : (
+                <button
+                  key="ask"
+                  type="submit"
+                  aria-label="Ask"
+                  disabled={question.trim() === "" || loading}
+                  className={iconButton}
+                >
+                  <Icon name="arrowUp" />
+                </button>
+              )}
+            </div>
           </div>
         </form>
         {newChat && (
