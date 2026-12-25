@@ -51,15 +51,18 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("role IN ('admin', 'member')", name="role"),
-        # Sam@example.com and sam@example.com are the same person.
-        Index("uq_users_email_lower", text("lower(email)"), unique=True),
+        # Sam and sam are the same person.
+        Index("uq_users_username_lower", text("lower(username)"), unique=True),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    # What they log in with, next to their password. People who only use Google have none.
+    username: Mapped[str | None]
+    # Only for contact, never to tell who someone is, so two accounts may have the same one.
     email: Mapped[str]
     name: Mapped[str]
     role: Mapped[str] = mapped_column(server_default="member")
-    # Empty until they show that the address is theirs.
+    # Empty until they show that the address is theirs. Passwords are only reset by email after.
     email_verified_at: Mapped[datetime | None]
     # Once set, they can't log in.
     disabled_at: Mapped[datetime | None]

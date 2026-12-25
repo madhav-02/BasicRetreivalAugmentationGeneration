@@ -84,7 +84,7 @@ def main():
     check(call("GET", "/api/documents")[0] == 401, "visitors can list the documents")
 
     step("an account can be made, left and entered again")
-    account = {"name": "Sam", "email": "sam@example.com", "password": secrets.token_urlsafe()}
+    account = {"username": "sam", "email": "sam@example.com", "password": secrets.token_urlsafe()}
     status, _, content = call("POST", "/api/auth/signup", account)
     check(status == 201, f"signing up gave {status}: {content[:200]}")
     check(call("POST", "/api/auth/logout")[0] == 204, "it couldn't log out")

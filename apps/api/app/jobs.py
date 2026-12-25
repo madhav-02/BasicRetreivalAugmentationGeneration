@@ -1,13 +1,16 @@
 """Background jobs, queued in Postgres and run by a separate worker process."""
 
 import logging
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, suppress
 from uuid import UUID
 
-from procrastinate import App, JobContext, PsycopgConnector
+from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
+from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.budget import SpendingLimitError
+from app.email_links import Purpose, send_link
+from app.emails import TemporaryEmailError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.ingestion.pipeline import ingest_document, mark_failed
 from app.logs import current_request_id, request_context
@@ -62,6 +65,46 @@ async def ingest(context: JobContext, document_id: str, request_id: str | None =
             await _ingest(UUID(document_id))
     finally:
         running.discard(context.job.id)
+
+
+# Has a worker of its own, so a password reset doesn't wait behind a long document.
+EMAIL_QUEUE = "email"
+
+
+# Tried again after 5 seconds, 25 seconds, 2 minutes and 10 minutes.
+@job_app.task(
+    name="send_email_link",
+    queue=EMAIL_QUEUE,
+    retry=RetryStrategy(max_attempts=5, exponential_wait=5, retry_exceptions={TemporaryEmailError}),
+)
+async def email_link(user_id: str | None, purpose: Purpose, request_id: str | None = None) -> None:
+    """Does nothing without a user (see queue_email_link)."""
+    with request_context(request_id):
+        if user_id is None:
+            return
+        engine = create_async_engine(get_settings().database_url)
+        try:
+            await send_link(engine, UUID(user_id), purpose)
+        except Exception as error:
+            logger.warning(
+                "Could not send an email to user %s",
+                user_id,
+                extra={"fields": {"error": type(error).__name__, "purpose": purpose}},
+            )
+            raise
+        finally:
+            await engine.dispose()
+
+
+async def queue_email_link(user_id: UUID | None, purpose: Purpose) -> None:
+    """Also queued when there is no such user, because a quicker reply would tell that there
+    isn't. The job makes the code itself, so that it is never stored in the queue."""
+    with suppress(AlreadyEnqueued):  # one is on its way
+        await email_link.configure(queueing_lock=f"{purpose}:{user_id}").defer_async(
+            user_id=str(user_id) if user_id else None,
+            purpose=purpose,
+            request_id=current_request_id(),
+        )
 
 
 async def queue_ingest(document_id: UUID) -> None:

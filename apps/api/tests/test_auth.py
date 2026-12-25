@@ -1,16 +1,18 @@
 import re
 from collections.abc import Iterator
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from app import email_links, emails
 from app.main import app
 from app.routes import auth
 from app.settings import get_settings
 
 PASSWORD = "correct horse battery"  # noqa: S105
-SAM = {"name": "Sam", "email": "sam@example.com", "password": PASSWORD}
+SAM = {"username": "sam", "email": "sam@example.com", "password": PASSWORD}
 
 
 def sql(statement: str) -> list[object]:
@@ -32,19 +34,41 @@ def visitor(database: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestCli
     monkeypatch.setattr(auth, "check_new_password", accept)
     with TestClient(app) as client:
         yield client
-    sql("DELETE FROM users WHERE email = 'sam@example.com'")
+    sql("DELETE FROM users WHERE username = 'sam'")
+
+
+@pytest.fixture(autouse=True)
+def inbox(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """What was sent, as addresses and texts. Emails are sent right away, without the queue."""
+    received: list[tuple[str, str]] = []
+
+    async def deliver(to: str, subject: str, body: str) -> None:
+        received.append((to, body))
+
+    async def send_now(user_id: UUID | None, purpose: email_links.Purpose) -> None:
+        if user_id is not None:
+            await email_links.send_link(app.state.engine, user_id, purpose)
+
+    monkeypatch.setattr(emails, "send", deliver)
+    monkeypatch.setattr(auth, "queue_email_link", send_now)
+    return received
+
+
+def code_in(email: tuple[str, str]) -> str:
+    [code] = re.findall(r"#(\S+)", email[1])
+    return str(code)
 
 
 def test_signing_up_logs_you_in_until_you_log_out(visitor: TestClient) -> None:
     assert visitor.get("/auth/me").status_code == 401
 
-    response = visitor.post("/auth/signup", json=SAM | {"email": " Sam@Example.com "})
+    response = visitor.post("/auth/signup", json=SAM | {"username": " sam "})
     assert response.status_code == 201
-    assert response.json().keys() == {"id", "name", "email"}
+    assert response.json().keys() == {"id", "name", "email", "email_confirmed"}
     cookie = response.headers["set-cookie"].lower()
     assert "httponly" in cookie
     assert "samesite=lax" in cookie
-    assert visitor.get("/auth/me").json()["email"] == "sam@example.com"
+    assert visitor.get("/auth/me").json()["name"] == "sam"
 
     code = visitor.cookies["session"]
     assert visitor.post("/auth/logout").status_code == 204
@@ -58,22 +82,31 @@ def test_logging_in_needs_the_right_password(visitor: TestClient) -> None:
     visitor.post("/auth/logout")
 
     wrong = visitor.post("/auth/login", json=SAM | {"password": "not the password"})
-    unknown = visitor.post("/auth/login", json=SAM | {"email": "nobody@example.com"})
+    unknown = visitor.post("/auth/login", json=SAM | {"username": "nobody"})
     assert wrong.status_code == unknown.status_code == 401
     assert wrong.json() == unknown.json()
     assert visitor.get("/auth/me").status_code == 401
 
-    assert visitor.post("/auth/login", json=SAM | {"email": "SAM@example.com"}).status_code == 200
+    assert visitor.post("/auth/login", json=SAM | {"username": "SAM"}).status_code == 200
     assert visitor.get("/auth/me").status_code == 200
 
 
-def test_an_email_can_sign_up_only_once(visitor: TestClient) -> None:
+def test_a_username_can_be_taken_only_once(visitor: TestClient) -> None:
     visitor.post("/auth/signup", json=SAM)
-    again = visitor.post("/auth/signup", json=SAM | {"email": "SAM@example.com"})
+    again = visitor.post("/auth/signup", json=SAM | {"username": "SAM"})
     assert again.status_code == 409
 
 
-@pytest.mark.parametrize("wrong", [{"name": " "}, {"email": "sam"}, {"email": "a b@example.com"}])
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"username": "me"},
+        {"username": "sam!"},
+        {"email": "sam"},
+        {"email": "a b@example.com"},
+        {"email": "a,b@example.com"},
+    ],
+)
 def test_bad_details_are_refused_without_repeating_the_password(
     visitor: TestClient, wrong: dict[str, str]
 ) -> None:
@@ -119,7 +152,15 @@ def test_over_https_the_cookie_is_locked_to_this_site(
 
 
 def test_everything_else_needs_a_login(visitor: TestClient) -> None:
-    open_to_all = {"/health", "/auth/signup", "/auth/login", "/auth/logout"}
+    open_to_all = {
+        "/health",
+        "/auth/signup",
+        "/auth/login",
+        "/auth/logout",
+        "/auth/email/confirm",
+        "/auth/password/forgot",
+        "/auth/password/reset",
+    }
     tried = 0
     for path, methods in app.openapi()["paths"].items():
         if path in open_to_all:
@@ -130,3 +171,65 @@ def test_everything_else_needs_a_login(visitor: TestClient) -> None:
             assert response.status_code == 401, f"{method} {path}"
             tried += 1
     assert tried > 10
+
+
+def test_an_email_is_confirmed_with_a_link_that_works_once(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    [email] = inbox
+    assert email[0] == "sam@example.com"
+    code = code_in(email)
+    assert visitor.get("/auth/me").json()["email_confirmed"] is False
+
+    assert visitor.post("/auth/password/reset", json=SAM | {"code": code}).status_code == 400
+    assert visitor.post("/auth/email/confirm", json={"code": code}).status_code == 204
+    assert visitor.get("/auth/me").json()["email_confirmed"] is True
+    assert visitor.post("/auth/email/confirm", json={"code": code}).status_code == 400
+
+
+def test_a_forgotten_password_is_replaced_and_ends_every_login(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    sql("UPDATE users SET email_verified_at = now() WHERE username = 'sam'")
+    assert visitor.post("/auth/password/forgot", json={"username": "Sam"}).status_code == 202
+    code = code_in(inbox[-1])
+
+    new = "a different long password"
+    reset = {"code": code, "password": new}
+    assert visitor.post("/auth/password/reset", json=reset).status_code == 204
+    assert visitor.get("/auth/me").status_code == 401
+    assert visitor.post("/auth/login", json=SAM).status_code == 401
+    assert visitor.post("/auth/login", json=SAM | {"password": new}).status_code == 200
+    assert visitor.post("/auth/password/reset", json=reset).status_code == 400
+
+
+def test_no_reset_goes_to_an_unconfirmed_address(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    inbox.clear()
+    known = visitor.post("/auth/password/forgot", json={"username": "sam"})
+    unknown = visitor.post("/auth/password/forgot", json={"username": "nobody"})
+    assert (known.status_code, known.text) == (unknown.status_code, unknown.text)
+    assert inbox == []
+
+
+def test_only_the_newest_link_works_and_there_are_few_an_hour(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    for _ in range(5):
+        assert visitor.post("/auth/email/send").status_code == 202
+    assert len(inbox) == email_links.MOST_PER_HOUR
+    old, new = code_in(inbox[0]), code_in(inbox[-1])
+    assert visitor.post("/auth/email/confirm", json={"code": old}).status_code == 400
+    assert visitor.post("/auth/email/confirm", json={"code": new}).status_code == 204
+
+
+def test_links_expire(visitor: TestClient, inbox: list[tuple[str, str]]) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    sql("UPDATE auth_tokens SET expires_at = now()")
+    response = visitor.post("/auth/email/confirm", json={"code": code_in(inbox[0])})
+    assert response.status_code == 400

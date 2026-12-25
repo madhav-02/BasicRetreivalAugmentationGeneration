@@ -16,22 +16,22 @@ from app.db.models import (
 )
 
 
-def add_user(session: Session, email: str = "sam@example.com") -> User:
-    user = User(email=email, name="Sam")
+def add_user(session: Session, username: str = "sam") -> User:
+    user = User(username=username, email="sam@example.com", name=username)
     session.add(user)
     session.flush()
     return user
 
 
-def test_an_email_belongs_to_one_person_however_it_is_typed(session: Session) -> None:
-    add_user(session, "sam@example.com")
-    with pytest.raises(IntegrityError, match="uq_users_email_lower"):
-        add_user(session, "Sam@Example.com")
+def test_a_username_belongs_to_one_person_however_it_is_typed(session: Session) -> None:
+    add_user(session, "sam")
+    with pytest.raises(IntegrityError, match="uq_users_username_lower"):
+        add_user(session, "Sam")
 
 
 def test_a_google_account_belongs_to_one_person(session: Session) -> None:
-    for email in ("sam@example.com", "alex@example.com"):
-        user = add_user(session, email)
+    for username in ("sam", "alex"):
+        user = add_user(session, username)
         session.add(OAuthAccount(provider="google", provider_account_id="123", user_id=user.id))
         session.expunge(user)
     with pytest.raises(IntegrityError, match="pk_oauth_accounts"):
