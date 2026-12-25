@@ -1,0 +1,163 @@
+# User guide
+
+Upload your documents, ask questions about them, and get answers that show the page they came from.
+
+- [What leaves your computer](#what-leaves-your-computer)
+- [Set it up](#set-it-up)
+- [Use it](#use-it)
+- [Start, stop and update](#start-stop-and-update)
+- [Settings](#settings)
+- [Backups](#backups)
+- [Fix a problem](#fix-a-problem)
+
+## What leaves your computer
+
+Your files, chats and backups are stored on your computer, and answers are written there by a model that Ollama runs. One outside service is used: **Voyage**, which makes searching by meaning possible. It receives the text of the documents you upload and the questions you ask. Don't upload anything you wouldn't want to send to it.
+
+There is no login. The app can only be opened on your own computer, but by anyone using your account on it.
+
+## Set it up
+
+This was tested on a Mac with 16 GB of memory. Allow about 20 GB of free disk space.
+
+1. **Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.** In its settings, under Resources, give it at least 6 GB of memory.
+
+2. **Install [Ollama](https://ollama.com/download) and open it.** Then download the model that writes the answers (about 4 GB):
+
+   ```bash
+   ollama pull qwen3.5:4b
+   ```
+
+3. **Get a Voyage key.** Sign up at [dash.voyageai.com](https://dash.voyageai.com) and create an API key. The first 200 million tokens are free, far more than most people's documents need. Without a payment method on your account, Voyage allows only a few requests a minute, so uploads and some questions have to wait. You can set your own spending limit there too.
+
+4. **Download the app:**
+
+   ```bash
+   git clone https://github.com/madhav-02/BasicRetreivalAugmentationGeneration.git rag
+   cd rag
+   cp .env.example .env
+   ```
+
+5. **Open the new `.env` file in a text editor** and fill in two lines. Files starting with a dot are hidden in Finder; press Cmd+Shift+. to see them.
+
+   - `POSTGRES_PASSWORD`: any password you make up. Choose it now, because changing it later doesn't change the database.
+   - `VOYAGE_API_KEY`: the key from step 3. Don't share this file or put the key anywhere else.
+
+6. **Start it.** The first time downloads several gigabytes and can take 10 minutes or more.
+
+   ```bash
+   make up
+   ```
+
+7. **Open http://localhost:3000.** It should say “Connected” at the top.
+
+Run every `make` command in this guide from the app's folder.
+
+## Use it
+
+### Add documents
+
+Choose **Upload file**. PDF, Word (.docx), Markdown and text files work, up to 50 MB and 200 pages. Scanned PDFs work too.
+
+You can ask about a document once it says **Ready**. A 60-page PDF takes about two minutes, longer if it is scanned or Voyage makes the app wait. You can close the page meanwhile.
+
+If it says **Failed**, the reason is shown next to it. Fix that if you can, then choose **Try again**.
+
+### Ask questions
+
+Type a question and choose **Ask**. The first answer after a break takes longer, while the model loads.
+
+- **Be specific.** “How many days of annual leave do full-time staff get?” works better than “leave?”.
+- **Ask follow-ups** in the same chat, such as “When do they expire?”. For a new subject, choose **New chat**.
+- **Ask about certain documents only** by ticking them in the list first.
+
+The app answers only from your documents. If it says it couldn't find the answer, try the words the document itself uses.
+
+### Check the answer
+
+**Answers can be wrong**, so check anything that matters. Numbers such as [1] show where each statement came from. Choose one to see the passage and, for a PDF, its page with the passage highlighted.
+
+**How was this answered?**, under an answer, shows which passages were found, which ones the model read, how long it took and what it cost. 👍 and 👎 are only saved on your computer.
+
+### Delete
+
+Deleting a document removes its file and text, also from the sources in your chats. Answers already given stay, so delete those chats too if they contain something private. **Backups made before then still contain it** until they are deleted (see [Backups](#backups)).
+
+## Start, stop and update
+
+| To | Run |
+|---|---|
+| Start, or apply a change to `.env` | `make up` |
+| Stop, keeping your data | `make down` |
+| Get the latest version | `make backup`, then `git pull`, then `make up` |
+
+After restarting your computer, open Docker Desktop and Ollama, then run `make up` if the app doesn't open.
+
+## Settings
+
+Change these in `.env`, then run `make up`.
+
+| Setting | What it does | Normally |
+|---|---|---|
+| `DAILY_SPEND_LIMIT_USD` | Most the app may spend on Voyage in a day. It counts list prices, even while your use is still free | 1 |
+| `EMBEDDING_BATCH_TOKENS` | Raise to 100000 once you have a payment method at Voyage, for faster uploads | 6000 |
+| `MAX_UPLOAD_MB` | Largest file | 50 |
+| `MAX_PAGES` | Longest document. For more than 200, raise `WORKER_MEMORY` too | 200 |
+| `WORKER_MEMORY` | Memory for reading documents. Must be less than Docker Desktop has | 4g |
+| `BACKUPS_KEPT` | How many backups to keep | 7 |
+
+## Backups
+
+Every night at 3, or as soon as the computer is awake after that, your documents and chats are copied to `data/backups`. The newest 7 copies are kept and older ones are deleted. To make one now:
+
+```bash
+make backup
+```
+
+**Copy that folder to another disk now and then.** The backups are on the same disk as the app, so they don't help if it breaks or the computer is lost. They don't include `.env`, so keep your Voyage key somewhere safe too.
+
+### Go back to a backup
+
+List them, then choose one by its name:
+
+```bash
+make restore
+make restore BACKUP=2026-12-25-030000
+```
+
+This **replaces everything in the app** with what is in the backup. It asks first, and backs up what is there now, so you can go back.
+
+### Move to a new computer
+
+Follow [Set it up](#set-it-up) up to step 5. Then put your copied backups in `data/backups` inside the app's folder and run the two commands above. Restore before adding anything to the new app.
+
+## Fix a problem
+
+| What you see | What to do |
+|---|---|
+| “Cannot connect to the Docker daemon” | Open Docker Desktop, wait until it is running, then run `make up` |
+| “port is already allocated” | Another program uses port 3000, 8000 or 5433. Close it, then run `make up`. For 5433, you can set another `POSTGRES_PORT` in `.env` instead |
+| “password authentication failed” in the logs | `POSTGRES_PASSWORD` was changed after the first start. Put the old one back |
+| “Can't reach the API”, or the page doesn't open | Run `make up`. If that fails, look at the logs (below) |
+| “Can't reach Ollama” | Open the Ollama app |
+| “The model qwen3.5:4b isn't downloaded” | Run `ollama pull qwen3.5:4b` |
+| “Voyage rejected the API key” | Check `VOYAGE_API_KEY` in `.env`, then run `make up` |
+| “Voyage only allows a few searches a minute” | Nothing, it goes on by itself. Adding a payment method at Voyage raises the limit |
+| “This would go over your spending limit” | Wait until midnight UTC, or raise `DAILY_SPEND_LIMIT_USD` |
+| “Indexing was interrupted too many times” | The document probably needs more memory. Raise `WORKER_MEMORY`, and Docker Desktop's own limit if needed, then choose **Try again** |
+| “No text found in this file” | The file is empty, or its pages are pictures that couldn't be read |
+| An answer is wrong or missing | Open **How was this answered?** and follow the hint above the passages |
+
+### Look at the logs
+
+```bash
+make logs
+```
+
+To see only what belongs to one answer, add its ID, which is the last part of the address of its “How was this answered?” page:
+
+```bash
+make logs ID=...
+```
+
+Logs never contain your keys, questions or document text.

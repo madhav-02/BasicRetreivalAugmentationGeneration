@@ -2,29 +2,21 @@
 
 Ask questions about your own documents and get answers with citations.
 
+- [User guide](docs/GUIDE.md): setup, daily use, backups and fixing problems
 - [Plan](docs/PLAN.md): architecture and decisions
 - [Tasks](docs/TASKS.md): progress
 
 ## Run it
 
-You need Docker.
+You need Docker, [Ollama](https://ollama.com/download) and a [Voyage](https://dash.voyageai.com) API key. The [guide](docs/GUIDE.md#set-it-up) explains each step.
 
 ```bash
-cp .env.example .env   # then set POSTGRES_PASSWORD
+ollama pull qwen3.5:4b
+cp .env.example .env   # then set POSTGRES_PASSWORD and VOYAGE_API_KEY
 make up
 ```
 
 Open http://localhost:3000. `make down` stops everything and keeps your data.
-
-`make logs` shows what the app has been doing. `make logs ID=...` shows only what belongs to one document or answer; an answer's ID is in the address of its “How was this answered?” page. Logs never hold your keys, questions or document text.
-
-The app spends at most $1 a day on Voyage. To change that, set `DAILY_SPEND_LIMIT_USD` in `.env` and run `make up` again.
-
-Every night at 3, or as soon as the computer is awake after that, the database and your files are copied to `data/backups`. The newest 7 copies are kept and older ones deleted; change that with `BACKUPS_KEPT` in `.env`. `make backup` makes a copy right away. They are on the same disk as the app, so copy that folder somewhere else too if losing the computer would matter.
-
-`make restore` lists the backups, and `make restore BACKUP=2026-12-25-030000` replaces what is in the app with that one, after asking and backing up the current data first. On a new computer, set up `.env`, put your copy of the folder in `data/backups`, and restore before using the app. Backups don't hold `.env`, so keep your Voyage key somewhere safe too.
-
-The database password is set when the database is first created. Changing it in `.env` later does not change the database.
 
 ## Develop
 
