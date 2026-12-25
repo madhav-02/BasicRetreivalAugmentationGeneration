@@ -26,6 +26,8 @@ export type Exchange = {
 export function useChat(openId: string | null, onSaved: (id: string) => void) {
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [loading, setLoading] = useState(openId !== null);
+  /** The documents to ask within. Empty means all of them. */
+  const [chosen, setChosen] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const conversation = useRef(openId);
@@ -39,8 +41,9 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
     if (id === null) return;
     let left = false;
     readConversation(id)
-      .then((messages) => {
+      .then(({ messages, document_ids }) => {
         if (left) return;
+        setChosen(document_ids);
         setExchanges(
           messages.map((message) => ({
             key: message.id,
@@ -67,8 +70,8 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
     };
   }, []);
 
-  /** Asks within the `chosen` documents, or all of them if that is empty. */
-  async function send(asked: string, chosen: string[]) {
+  /** Asks within `documentIds`, or in every document if that is empty. */
+  async function send(asked: string, documentIds: string[]) {
     const controller = new AbortController();
     request.current = controller;
     const key = `new-${exchanges.length}`;
@@ -97,7 +100,7 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
       const parts = ask(
         asked,
         conversation.current,
-        chosen,
+        documentIds,
         controller.signal,
       );
       for await (const part of parts) {
@@ -124,6 +127,8 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
 
   return {
     exchanges,
+    chosen,
+    setChosen,
     loading,
     loadError,
     asking,

@@ -36,11 +36,16 @@ export function Chat({
   recent: ReactNode;
 }) {
   const [question, setQuestion] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
-  const { exchanges, loading, loadError, asking, send, stop } = useChat(
-    openId,
-    onSaved,
-  );
+  const {
+    exchanges,
+    chosen: remembered,
+    setChosen,
+    loading,
+    loadError,
+    asking,
+    send,
+    stop,
+  } = useChat(openId, onSaved);
   const [source, setSource] = useState<OpenSource | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
 
@@ -50,7 +55,7 @@ export function Chat({
   }, [exchanges.length]);
 
   // Without the ones deleted since.
-  const chosen = picked.filter(
+  const chosen = remembered.filter(
     (id) => documents === null || documents.some((d) => d.id === id),
   );
 
@@ -118,7 +123,7 @@ export function Chat({
               <DocumentPicker
                 documents={documents ?? []}
                 chosen={chosen}
-                onChange={setPicked}
+                onChange={setChosen}
               />
               {asking ? (
                 <button

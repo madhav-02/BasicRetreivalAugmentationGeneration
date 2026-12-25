@@ -33,10 +33,18 @@ export async function listConversations(): Promise<Conversation[]> {
   return response.json();
 }
 
-export async function readConversation(id: string): Promise<Message[]> {
+export type ConversationDetail = {
+  messages: Message[];
+  /** The documents it is limited to. Empty means all of them. */
+  document_ids: string[];
+};
+
+export async function readConversation(
+  id: string,
+): Promise<ConversationDetail> {
   const path = `/${encodeURIComponent(id)}`;
   const response = await request(path, "GET", "Couldn't open this chat");
-  return (await response.json()).messages;
+  return response.json();
 }
 
 export async function deleteConversation(id: string): Promise<void> {
