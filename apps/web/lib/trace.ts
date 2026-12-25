@@ -105,9 +105,10 @@ const STEPS: [key: string, label: string][] = [
 
 /** The steps that were taken and how long each took, in order, with the total last. */
 export function steps(timings: Record<string, number>): { label: string; time: string }[] {
-  return [...STEPS, ["total", "Total"] as const]
-    .filter(([key]) => key in timings)
-    .map(([key, label]) => ({ label, time: duration(timings[key]) }));
+  return [...STEPS, ["total", "Total"] as const].flatMap(([key, label]) => {
+    const ms = timings[key];
+    return ms === undefined ? [] : [{ label, time: duration(ms) }];
+  });
 }
 
 export function duration(ms: number): string {

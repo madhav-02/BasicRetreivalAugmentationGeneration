@@ -27,7 +27,7 @@ export async function* readEvents(
           data = [];
           continue;
         }
-        const [, field, content] = /^([^:]*):? ?(.*)$/.exec(line) ?? [];
+        const [, field = "", content = ""] = /^([^:]*):? ?(.*)$/.exec(line) ?? [];
         if (field === "event") event = content;
         else if (field === "data") data.push(content);
         // Anything else is a comment, such as a keep-alive ping, or a field we don't use.

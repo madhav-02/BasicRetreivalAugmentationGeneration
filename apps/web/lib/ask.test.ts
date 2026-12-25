@@ -37,7 +37,7 @@ test("yields where it was saved, the pieces, then the finished answer", async ()
     { type: "text", text: "Because" },
     { type: "done", answer: ANSWER },
   ]);
-  const [url, init] = fetched.mock.calls[0].arguments as unknown as [string, RequestInit];
+  const [url, init] = fetched.mock.calls[0]?.arguments as unknown as [string, RequestInit];
   assert.equal(url, "/api/ask");
   assert.equal(init.body, '{"question":"Why?","conversation_id":"c1","document_ids":null}');
 });
