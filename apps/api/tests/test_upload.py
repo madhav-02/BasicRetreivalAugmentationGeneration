@@ -64,6 +64,7 @@ def test_upload_is_undone_if_indexing_cannot_be_queued(
         response = upload(client, PDF)
     assert response.status_code == 503
     assert "Try again" in response.json()["detail"]
+    assert stored_files(uploads_dir) == []
 
     # Not refused as a duplicate of the upload that failed.
     assert upload(client, PDF).status_code == 201

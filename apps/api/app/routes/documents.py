@@ -91,6 +91,11 @@ async def queue_indexing(document_id: UUID) -> bool:
     return True
 
 
+async def _delete_file(sha256: str, kind: str) -> None:
+    path = document_path(get_settings().uploads_dir, sha256, kind)
+    await asyncio.to_thread(path.unlink, missing_ok=True)
+
+
 @router.post(
     "",
     status_code=status.HTTP_201_CREATED,
@@ -155,8 +160,7 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
             raise HTTPException(409, "This file was just deleted. Upload it again.")
         if existing.kind != saved.kind:
             # The same text as both .md and .txt: this copy belongs to no document.
-            copy = document_path(settings.uploads_dir, saved.sha256, saved.kind)
-            await asyncio.to_thread(copy.unlink, missing_ok=True)
+            await _delete_file(saved.sha256, saved.kind)
         raise HTTPException(409, f"This file was already uploaded as “{existing.filename}”")
 
     if not await queue_indexing(document.id):
@@ -164,6 +168,7 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
         # again then works instead of being refused as a duplicate.
         await session.execute(delete(Document).where(Document.id == document.id))
         await session.commit()
+        await _delete_file(saved.sha256, saved.kind)
         raise NOT_QUEUED
     return DocumentOut.model_validate(document)
 
@@ -233,8 +238,7 @@ async def delete_document(document_id: UUID, session: SessionDep) -> None:
     await session.commit()
     if deleted is None:
         raise NOT_FOUND
-    path = document_path(get_settings().uploads_dir, deleted.sha256, deleted.kind)
-    await asyncio.to_thread(path.unlink, missing_ok=True)
+    await _delete_file(deleted.sha256, deleted.kind)
 
 
 @router.get(
