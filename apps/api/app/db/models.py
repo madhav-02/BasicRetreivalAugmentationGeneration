@@ -137,6 +137,17 @@ class AuthToken(Base):
     used_at: Mapped[datetime | None]
 
 
+class RateLimit(Base):
+    """How often something was tried since it was first tried (see app/rate_limits.py)."""
+
+    __tablename__ = "rate_limits"
+
+    # A hash of what is limited, and for whom.
+    key: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    count: Mapped[int]
+    ends_at: Mapped[datetime] = mapped_column(index=True)
+
+
 class DocumentStatus(StrEnum):
     QUEUED = "queued"
     PROCESSING = "processing"

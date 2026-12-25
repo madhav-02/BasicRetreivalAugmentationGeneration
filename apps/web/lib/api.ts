@@ -35,6 +35,10 @@ export async function forwardToApi(
   }
   const cookies = apiCookies(request.headers.get("cookie"));
   if (cookies !== null) headers.set("cookie", cookies);
+  // Whoever connected to this server or, once the app is behind a proxy, to that proxy. Anything
+  // before the last comma was sent by the browser and could be made up.
+  const address = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  if (address) headers.set("x-client-address", address);
   const init: RequestInit & { duplex: "half" } = {
     method: request.method,
     headers,

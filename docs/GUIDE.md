@@ -16,7 +16,7 @@ Your files, chats and backups are stored on your computer, and answers are writt
 
 Accounts use a few more services. **Google** only takes part if you choose **Continue with Google**, and tells the app your name and email address. **Resend** delivers the emails, so it sees your email address and username. **Have I Been Pwned** tells whether a new password has leaked before. It only gets the first 5 characters of a scrambled copy, never the password.
 
-You need an account: choose **Create an account** the first time, with a username, an email address and a password of at least 15 characters. Then open the link we email you. The app opens once your address is confirmed, and you can use it to reset a forgotten password. You stay logged in for up to 30 days, or 7 days without using the app. **Sign Out** is in the menu at the top right. For now, everyone with an account sees the same documents and chats, and the app can only be opened on your own computer.
+You need an account: choose **Create an account** the first time, with a username, an email address and a password of at least 15 characters. Then open the link we email you. The app opens once your address is confirmed, and you can use it to reset a forgotten password. You stay logged in for up to 30 days, or 7 days without using the app. **Sign Out** is in the menu at the top right. After 5 wrong passwords you have to wait 15 minutes, or reset your password. For now, everyone with an account sees the same documents and chats, and the app can only be opened on your own computer.
 
 ## Set it up
 

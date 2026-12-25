@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from uuid import UUID
 
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy import create_engine, text
 
 from app import email_links, emails
 from app.main import app
+from app.rate_limits import SIGN_UP
 from app.routes import auth
 from app.settings import get_settings
 
@@ -35,6 +37,7 @@ def visitor(database: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestCli
     with TestClient(app) as client:
         yield client
     sql("DELETE FROM users WHERE username = 'sam'")
+    sql("DELETE FROM rate_limits")
 
 
 @pytest.fixture(autouse=True)
@@ -270,3 +273,63 @@ def test_correcting_the_address_ends_old_links_even_when_no_more_are_sent(
     visitor.put("/auth/email", json={"email": "sam@example.com"})
     response = visitor.post("/auth/email/confirm", json={"code": code_in(inbox[-1])})
     assert response.status_code == 400
+
+
+def guess(browser: TestClient, times: int, address: str, **who: str) -> list[int]:
+    return [
+        browser.post(
+            "/auth/login",
+            json=SAM | {"password": "a wrong guess"} | who,
+            headers={"x-client-address": address},
+        ).status_code
+        for _ in range(times)
+    ]
+
+
+def test_guessing_a_password_is_stopped_only_for_the_one_guessing(visitor: TestClient) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    assert guess(visitor, 6, "203.0.113.1") == [401] * 5 + [429]
+    # Now even the right password is refused there, or guessing on would still pay off.
+    stopped = visitor.post("/auth/login", json=SAM, headers={"x-client-address": "203.0.113.1"})
+    assert stopped.status_code == 429
+    assert stopped.json()["detail"] == "Too many attempts. Try again in 15 minutes."
+    assert 0 < int(stopped.headers["retry-after"]) <= 900
+
+    owner = {"x-client-address": "203.0.113.2"}
+    assert visitor.post("/auth/login", json=SAM, headers=owner).status_code == 200
+    # Usernames that don't exist are treated the same.
+    assert guess(visitor, 6, "203.0.113.1", username="nobody") == [401] * 5 + [429]
+
+    sql("UPDATE rate_limits SET ends_at = now()")
+    assert guess(visitor, 1, "203.0.113.1") == [401]
+
+
+def test_logging_in_forgets_earlier_mistakes(visitor: TestClient) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    for _ in range(3):
+        assert guess(visitor, 4, "203.0.113.1") == [401] * 4
+        right = visitor.post("/auth/login", json=SAM, headers={"x-client-address": "203.0.113.1"})
+        assert right.status_code == 200
+
+
+def test_a_reset_password_works_right_after_too_many_guesses(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    sql("UPDATE users SET email_verified_at = now() WHERE username = 'sam'")
+    home = {"x-client-address": "203.0.113.1"}
+    guess(visitor, 6, home["x-client-address"])
+    visitor.post("/auth/password/forgot", json=SAM, headers=home)
+    new = "a different long password"
+    reset = {"code": code_in(inbox[-1]), "password": new}
+    assert visitor.post("/auth/password/reset", json=reset, headers=home).status_code == 204
+    login = visitor.post("/auth/login", json=SAM | {"password": new}, headers=home)
+    assert login.status_code == 200
+
+
+def test_one_address_cannot_make_accounts_in_bulk(
+    visitor: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.routes.auth.SIGN_UP", replace(SIGN_UP, most=1))
+    assert visitor.post("/auth/signup", json=SAM).status_code == 201
+    assert visitor.post("/auth/signup", json=SAM).status_code == 429

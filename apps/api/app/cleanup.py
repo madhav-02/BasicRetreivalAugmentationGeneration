@@ -9,7 +9,7 @@ from sqlalchemy import delete, func
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app import jobs
-from app.db.models import AuthToken, LoginSession
+from app.db.models import AuthToken, LoginSession, RateLimit
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -40,12 +40,14 @@ async def delete_old_jobs() -> None:
 
 
 async def delete_expired_logins() -> None:
-    """Forgets logins and email links that ran out. They had already stopped working."""
+    """Forgets logins, email links and counts of attempts that ran out. They had already
+    stopped working."""
     engine = create_async_engine(get_settings().database_url)
     try:
         async with engine.begin() as connection:
             for table in (LoginSession, AuthToken):
                 await connection.execute(delete(table).where(table.expires_at < func.now()))
+            await connection.execute(delete(RateLimit).where(RateLimit.ends_at < func.now()))
     finally:
         await engine.dispose()
 

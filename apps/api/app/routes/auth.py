@@ -22,6 +22,16 @@ from app.passwords import (
     is_outdated,
     verify_password,
 )
+from app.rate_limits import (
+    FORGOTTEN,
+    LOGIN,
+    LOGIN_ACCOUNT,
+    LOGIN_ADDRESS,
+    SIGN_UP,
+    client_address,
+    count_attempt,
+    forget_attempts,
+)
 from app.text import storable
 
 logger = logging.getLogger(__name__)
@@ -103,6 +113,7 @@ async def sign_up(
             422, "Use 3 to 30 letters, numbers, dots, dashes or underscores for your username"
         )
     _check_email(body.email)
+    await count_attempt(session, SIGN_UP, client_address(request))
     try:
         await check_new_password(body.password)
     except UnsuitablePasswordError as error:
@@ -132,15 +143,26 @@ async def _email(user_id: UUID | None, purpose: Purpose) -> None:
         logger.error("Could not queue an email", extra={"fields": {"error": type(error).__name__}})
 
 
-@router.post("/login", responses={401: {"description": "Wrong username or password"}})
+@router.post(
+    "/login",
+    responses={
+        401: {"description": "Wrong username or password"},
+        429: {"description": "Too many attempts"},
+    },
+)
 async def log_in_with_password(
     body: Login, request: Request, response: Response, session: SessionDep
 ) -> UserOut:
+    username, address = body.username.lower(), client_address(request)
+    # Also for usernames that don't exist, so this doesn't tell which ones do.
+    await count_attempt(session, LOGIN_ADDRESS, address)
+    await count_attempt(session, LOGIN, username, address)
+    await count_attempt(session, LOGIN_ACCOUNT, username)
     found = (
         await session.execute(
             select(User, PasswordCredential)
             .join(PasswordCredential, PasswordCredential.user_id == User.id)
-            .where(func.lower(User.username) == body.username.lower(), User.disabled_at.is_(None))
+            .where(func.lower(User.username) == username, User.disabled_at.is_(None))
         )
     ).one_or_none()
     user, credential = found if found else (None, None)
@@ -153,6 +175,7 @@ async def log_in_with_password(
         raise HTTPException(401, "Username or password is incorrect")
     if is_outdated(credential.password_hash):
         credential.password_hash = await hash_password(body.password)
+    await forget_attempts(session, LOGIN, username, address)
     await log_in(session, request, response, user.id)
     return UserOut.of(user)
 
@@ -220,9 +243,10 @@ async def confirm_email(body: EmailCode, session: SessionDep) -> None:
 
 
 @router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
-async def forgot_password(body: ForgottenPassword, session: SessionDep) -> None:
+async def forgot_password(body: ForgottenPassword, request: Request, session: SessionDep) -> None:
     """Emails a link, if the account exists and its address is confirmed. The reply is always
     the same, so it doesn't tell whether it does."""
+    await count_attempt(session, FORGOTTEN, client_address(request))
     user_id = await session.scalar(
         select(User.id)
         .join(PasswordCredential, PasswordCredential.user_id == User.id)
@@ -239,7 +263,7 @@ async def forgot_password(body: ForgottenPassword, session: SessionDep) -> None:
         422: {"description": "The password can't be used"},
     },
 )
-async def reset_password(body: NewPassword, session: SessionDep) -> None:
+async def reset_password(body: NewPassword, request: Request, session: SessionDep) -> None:
     """Replaces the password and logs out everywhere, in case someone else had got in."""
     link = await find_link(session, body.code, "reset_password")
     # Gives the database connection back while the password is hashed, which is slow.
@@ -260,4 +284,10 @@ async def reset_password(body: NewPassword, session: SessionDep) -> None:
         .values(password_hash=password_hash, changed_at=func.now())
     )
     await session.execute(delete(LoginSession).where(LoginSession.user_id == link.user_id))
+    # They proved who they are, so the guesses that led here no longer hold them up.
+    username = await session.scalar(
+        select(func.lower(User.username)).where(User.id == link.user_id)
+    )
+    await forget_attempts(session, LOGIN, username, client_address(request))
+    await forget_attempts(session, LOGIN_ACCOUNT, username)
     await session.commit()

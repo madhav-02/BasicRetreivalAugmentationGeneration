@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import LoginSession, User
+from app.rate_limits import client_address
 from app.settings import get_settings
 from app.text import storable
 
@@ -46,6 +47,7 @@ async def log_in(
         LoginSession(
             user_id=user_id,
             token_hash=_hash(code),
+            ip_address=client_address(request),
             user_agent=storable(request.headers.get("user-agent", ""))[:MAX_USER_AGENT_LENGTH],
             expires_at=func.now() + LASTS,
         )
