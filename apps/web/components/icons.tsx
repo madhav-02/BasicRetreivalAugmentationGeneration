@@ -16,6 +16,7 @@ const PATHS = {
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z",
   pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
   person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0",
+  pin: "M8 4h8l-1.5 6 3.5 4H6l3.5-4zM12 14v7",
   plus: "M12 5v14M5 12h14",
   signOut: "M10 4H4v16h6M9 12h12M17 8l4 4-4 4",
   stop: "M7 7h10v10H7z",
@@ -26,14 +27,22 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+export function Icon({
+  name,
+  size = 18,
+  filled = false,
+}: {
+  name: IconName;
+  size?: number;
+  filled?: boolean;
+}) {
   return (
     <svg
       aria-hidden
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={1.75}
       strokeLinecap="round"

@@ -71,7 +71,7 @@ Type a question and press Enter. The first answer after a break takes longer, wh
 - **Ask follow-ups** in the same chat, such as “When do they expire?”. For a new subject, choose **New chat**.
 - **Ask about certain documents only** by choosing **All documents** under the question and ticking the ones you want. The chat remembers them.
 
-If an answer fails or you stop it, choose **Try again** under it. To give a chat a better name, open the chat history with the arrow and choose the pencil.
+If an answer fails or you stop it, choose **Try again** under it. To give a chat a better name, open the chat history with the arrow and choose the pencil. Choose the pin there to keep a chat close by, under **Pinned** in the bar.
 
 The app answers only from your documents. If it says it couldn't find the answer, try the words the document itself uses.
 

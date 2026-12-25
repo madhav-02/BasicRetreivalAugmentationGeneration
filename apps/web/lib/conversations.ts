@@ -1,9 +1,14 @@
-/** Reading, renaming and deleting saved conversations, through this app's own server. */
+/** Reading, changing and deleting saved conversations, through this app's own server. */
 
 import type { Citation } from "./ask.ts";
 import { failure } from "./errors.ts";
 
-export type Conversation = { id: string; title: string; updated_at: string };
+export type Conversation = {
+  id: string;
+  title: string;
+  pinned: boolean;
+  updated_at: string;
+};
 
 export type Message = {
   id: string;
@@ -58,12 +63,13 @@ export async function readConversation(
   return response.json();
 }
 
-export async function renameConversation(
+/** Renames, pins or unpins a chat. What isn't mentioned stays as it is. */
+export async function changeConversation(
   id: string,
-  title: string,
+  changes: Partial<Pick<Conversation, "title" | "pinned">>,
 ): Promise<void> {
   const path = `/${encodeURIComponent(id)}`;
-  await request(path, "PATCH", "Couldn't rename this chat", { title });
+  await request(path, "PATCH", "Couldn't change this chat", changes);
 }
 
 export async function deleteConversation(id: string): Promise<void> {

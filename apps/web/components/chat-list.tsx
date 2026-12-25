@@ -4,9 +4,9 @@ import { type FormEvent, useState } from "react";
 import { Icon } from "@/components/icons";
 import { dangerText, ErrorText, smallButton } from "@/components/ui";
 import {
+  changeConversation,
   type Conversation,
   deleteConversation,
-  renameConversation,
 } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 
@@ -17,7 +17,7 @@ export function ChatList({
   error,
   openId,
   onOpen,
-  onRenamed,
+  onChanged,
   onDeleted,
 }: {
   chats: Conversation[] | null;
@@ -25,8 +25,8 @@ export function ChatList({
   /** The chat on screen, if any. */
   openId: string | null;
   onOpen: (id: string) => void;
-  /** Settles once the list has the new name. */
-  onRenamed: () => Promise<void>;
+  /** Settles once the list shows the change. */
+  onChanged: () => Promise<void>;
   onDeleted: (id: string) => void;
 }) {
   const [changeError, setChangeError] = useState<string | null>(null);
@@ -42,6 +42,12 @@ export function ChatList({
       return false;
     }
   }
+
+  const change = (id: string, changes: Parameters<typeof changeConversation>[1]) =>
+    attempt(async () => {
+      await changeConversation(id, changes);
+      await onChanged();
+    });
 
   const problem = changeError ?? error;
   return (
@@ -60,18 +66,15 @@ export function ChatList({
         </p>
       ) : (
         <ul className="flex flex-col gap-1">
-          {chats.map(({ id, title }) => (
+          {chats.map(({ id, title, pinned }) => (
             <ChatRow
               key={id}
               title={title}
+              pinned={pinned}
               current={id === openId}
               onOpen={() => onOpen(id)}
-              onRename={(wanted) =>
-                attempt(async () => {
-                  await renameConversation(id, wanted);
-                  await onRenamed();
-                })
-              }
+              onPin={() => change(id, { pinned: !pinned })}
+              onRename={(wanted) => change(id, { title: wanted })}
               onDelete={() =>
                 attempt(async () => {
                   await deleteConversation(id);
@@ -88,14 +91,19 @@ export function ChatList({
 
 function ChatRow({
   title,
+  pinned,
   current,
   onOpen,
+  onPin,
   onRename,
   onDelete,
 }: {
   title: string;
+  pinned: boolean;
   current: boolean;
   onOpen: () => void;
+  /** Pins it, or takes the pin away. */
+  onPin: () => void;
   /** Whether it was renamed. */
   onRename: (title: string) => Promise<boolean>;
   onDelete: () => void;
@@ -148,6 +156,16 @@ function ChatRow({
         </>
       ) : (
         <>
+          <button
+            type="button"
+            onClick={onPin}
+            aria-pressed={pinned}
+            aria-label={`Pin “${title}”`}
+            title={pinned ? "Unpin" : "Pin"}
+            className={smallButton}
+          >
+            <Icon name="pin" size={14} filled={pinned} />
+          </button>
           <button
             type="button"
             onClick={() => setMode("renaming")}

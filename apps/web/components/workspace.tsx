@@ -121,9 +121,11 @@ export function Workspace({ children }: { children: ReactNode }) {
       <Bar
         view={view}
         chatsOpen={chatsOpen}
+        pinned={chats?.filter((chat) => chat.pinned) ?? []}
         onNewChat={() => show(null)}
         onChats={showChats}
         onDocuments={showDocuments}
+        onOpenChat={show}
       >
         {children}
       </Bar>
@@ -133,14 +135,14 @@ export function Workspace({ children }: { children: ReactNode }) {
         <aside
           id="chat-history"
           inert={!chatsOpen}
-          className={`absolute inset-0 z-10 overflow-y-auto border-r border-line bg-surface p-4 transition-[translate,margin] duration-250 ease-out motion-reduce:transition-none md:static md:w-64 md:shrink-0 ${chatsOpen ? "" : "max-md:-translate-x-full md:-ml-64"}`}
+          className={`absolute inset-0 z-10 overflow-y-auto border-r border-line bg-surface p-4 transition-[translate,margin] duration-250 ease-out motion-reduce:transition-none md:static md:w-72 md:shrink-0 ${chatsOpen ? "" : "max-md:-translate-x-full md:-ml-72"}`}
         >
           <ChatList
             chats={chats}
             error={error}
             openId={view === "chat" ? open.id : null}
             onOpen={show}
-            onRenamed={refresh}
+            onChanged={refresh}
             onDeleted={(id) => {
               if (id === open.id) show(null);
               refresh();
