@@ -2,11 +2,7 @@
 
 import type { ReactNode } from "react";
 
-/** For the main thing to do. */
-export const primaryButton =
-  "rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background";
-
-/** The same, for a button with only an icon. */
+/** For the main thing to do. It holds only an icon. */
 export const iconButton =
   "rounded-lg bg-foreground p-2 text-background disabled:opacity-40";
 
