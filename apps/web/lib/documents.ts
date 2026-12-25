@@ -1,6 +1,6 @@
 /** Reading and uploading documents from the browser, through this app's own server. */
 
-import { failure } from "./errors";
+import { failure } from "./errors.ts";
 
 export type DocumentStatus = "queued" | "processing" | "ready" | "failed";
 
@@ -11,6 +11,7 @@ export type Document = {
   status: DocumentStatus;
   error: string | null;
   page_count: number | null;
+  created_at: string;
 };
 
 async function request(
@@ -41,7 +42,11 @@ export async function uploadDocument(file: File): Promise<void> {
 
 export async function deleteDocument(id: string): Promise<void> {
   const path = `/${encodeURIComponent(id)}`;
-  await request({ method: "DELETE" }, "Couldn't delete this document", path);
+  await request(
+    { method: "DELETE", keepalive: true }, // finishes even if the page is closed
+    "Couldn't delete this document",
+    path,
+  );
 }
 
 /** Indexes a document that failed again. */
@@ -52,6 +57,15 @@ export async function retryDocument(id: string): Promise<void> {
 
 export function isIndexing(document: Document): boolean {
   return document.status === "queued" || document.status === "processing";
+}
+
+/** How many files are read before this one. They are read one at a time, oldest first. */
+export function filesAhead(document: Document, all: Document[]): number {
+  return all.filter(
+    (other) =>
+      other.status === "processing" ||
+      (other.status === "queued" && other.created_at < document.created_at),
+  ).length;
 }
 
 export function formatSize(bytes: number): string {
