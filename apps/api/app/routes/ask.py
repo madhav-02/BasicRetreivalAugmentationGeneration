@@ -15,7 +15,9 @@ The browser receives, in order:
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, aclosing
+from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager
+from dataclasses import dataclass
+from typing import Self
 from uuid import UUID
 
 import anyio
@@ -31,16 +33,18 @@ from app.conversations import (
     save_answer,
     save_question,
 )
+from app.db.models import Message
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.generation.answer import (
     PROMPT_VERSION,
+    Answer,
     AnswerDone,
     AnswerEvent,
     AnswerText,
     stream_answer,
 )
 from app.generation.llm import ChatModel, ModelError, OllamaModel
-from app.generation.rewrite import rewrite_model, standalone_question
+from app.generation.rewrite import Exchange, rewrite_model, standalone_question
 from app.retrieval.hybrid import search_question
 from app.retrieval.rerank import Reranker, VoyageReranker
 from app.retrieval.search import Hit
@@ -57,8 +61,10 @@ MAX_QUESTION_LENGTH = 2000
 # Saving how an answer was made must never hold anything up for longer than this.
 TRACE_TIMEOUT_SECONDS = 5
 
-
 READING_NOTICE = "Reading what was found…"
+
+# These errors' messages are written for the user and never contain secrets.
+EXPLAINED = (EmbeddingError, SpendingLimitError, ModelError)
 
 
 class Question(BaseModel):
@@ -88,6 +94,27 @@ class AnswerOut(BaseModel):
     input_tokens: int
     output_tokens: int
 
+    @classmethod
+    def of(cls, answer: Answer) -> Self:
+        return cls(
+            text=answer.text,
+            found=answer.found,
+            citations=[
+                CitationOut(
+                    number=c.number,
+                    document_id=c.passage.document_id,
+                    filename=c.passage.filename,
+                    page_start=c.passage.page_start,
+                    page_end=c.passage.page_end,
+                    headings=c.passage.headings,
+                    text=c.passage.text,
+                )
+                for c in answer.citations
+            ],
+            input_tokens=answer.input_tokens,
+            output_tokens=answer.output_tokens,
+        )
+
 
 def make_embedder(on_wait: Callable[[str], None]) -> AbstractAsyncContextManager[Embedder]:
     """Replaced in tests, so they never call Voyage."""
@@ -107,6 +134,29 @@ def make_model() -> AbstractAsyncContextManager[ChatModel]:
 def make_rewriter() -> AbstractAsyncContextManager[ChatModel]:
     """Replaced in tests, like the model."""
     return rewrite_model()
+
+
+@dataclass(frozen=True)
+class Tools:
+    """What answering one question needs. `notices` are the embedder's, for the user."""
+
+    embedder: Embedder
+    reranker: Reranker
+    model: ChatModel
+    rewriter: ChatModel
+    notices: asyncio.Queue[str]
+
+
+@asynccontextmanager
+async def _open_tools() -> AsyncIterator[Tools]:
+    notices: asyncio.Queue[str] = asyncio.Queue()
+    async with (
+        make_embedder(notices.put_nowait) as embedder,
+        make_reranker() as reranker,
+        make_model() as model,
+        make_rewriter() as rewriter,
+    ):
+        yield Tools(embedder, reranker, model, rewriter, notices)
 
 
 async def _timed_answer(
@@ -165,19 +215,78 @@ async def _save_trace(session: AsyncSession, message_id: UUID, trace: Trace) -> 
             logger.exception("The trace could not be saved")
 
 
+async def _answer(
+    session: AsyncSession, tools: Tools, message: Message, history: list[Exchange], trace: Trace
+) -> AsyncGenerator[ServerSentEvent]:
+    """Searches, writes the answer and saves it, sending each step to the browser."""
+    question = await standalone_question(tools.rewriter, message.question, history, trace)
+    trace.question = question
+    search = asyncio.create_task(
+        search_question(
+            session,
+            tools.embedder,
+            question,
+            reranker=tools.reranker,
+            documents=trace.document_ids,
+            trace=trace,
+        )
+    )
+    async with aclosing(_notices_during(search, tools.notices)) as waiting:
+        async for notice in waiting:
+            yield _status(notice)
+    passages = await search
+    trace.given(passages)
+    if passages:
+        yield _status(READING_NOTICE)
+    # Gives the database connection back while the model writes, which is slow.
+    await session.commit()
+    # Closed right away when you stop it, so the trace is complete when it is saved.
+    async with aclosing(_timed_answer(tools.model, question, passages, trace)) as events:
+        async for event in events:
+            if isinstance(event, AnswerText):
+                yield ServerSentEvent(event="text", data={"text": event.text})
+            elif isinstance(event, AnswerDone):
+                await save_answer(session, message.id, event.answer, tools.model.model)
+                await session.commit()
+                trace.outcome = "answered"
+                yield ServerSentEvent(event="done", data=AnswerOut.of(event.answer))
+
+
+async def _traced_answer(
+    session: AsyncSession, tools: Tools, message: Message, history: list[Exchange], trace: Trace
+) -> AsyncGenerator[ServerSentEvent]:
+    """`_answer`, with its trace saved however it ends: answered, failed or stopped."""
+    message_id = message.id  # still readable if the session fails
+    try:
+        async with aclosing(_answer(session, tools, message, history, trace)) as events:
+            async for event in events:
+                yield event
+    except Exception as error:
+        trace.outcome = "failed"
+        # Other errors could mention anything, so only what kind it was is kept.
+        trace.error = str(error) if isinstance(error, EXPLAINED) else type(error).__name__
+        raise
+    finally:
+        await _save_trace(session, message_id, trace)
+
+
+def _status(message: str) -> ServerSentEvent:
+    return ServerSentEvent(event="status", data={"message": message})
+
+
+def _error(message: str) -> ServerSentEvent:
+    return ServerSentEvent(event="error", data={"message": message})
+
+
 @router.post(
     "/ask",
     response_class=EventSourceResponse,
     responses={200: {"description": "Server-sent events: saved, text, then done or error"}},
 )
 async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent]:
-    notices: asyncio.Queue[str] = asyncio.Queue()
     try:
         async with (
-            make_embedder(notices.put_nowait) as embedder,
-            make_reranker() as reranker,
-            make_model() as model,
-            make_rewriter() as rewriter,
+            _open_tools() as tools,
             AsyncSession(request.app.state.engine, expire_on_commit=False) as session,
         ):
             # Saved first, so the question isn't lost if answering it fails or is stopped.
@@ -193,74 +302,16 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             yield ServerSentEvent(event="saved", data=saved)
 
             trace = Trace(document_ids=body.document_ids)
-            trace.versions |= {"answer_model": model.model, "prompt": PROMPT_VERSION}
-            try:
-                question = await standalone_question(rewriter, body.question, history, trace)
-                trace.question = question
-                search = asyncio.create_task(
-                    search_question(
-                        session,
-                        embedder,
-                        question,
-                        reranker=reranker,
-                        documents=body.document_ids,
-                        trace=trace,
-                    )
-                )
-                async with aclosing(_notices_during(search, notices)) as waiting:
-                    async for notice in waiting:
-                        yield ServerSentEvent(event="status", data={"message": notice})
-                passages = await search
-                trace.given(passages)
-                if passages:
-                    yield ServerSentEvent(event="status", data={"message": READING_NOTICE})
-                # Gives the database connection back while the model writes, which is slow.
-                await session.commit()
-                # Closed right away when you stop it, so the trace is complete when it is saved.
-                async with aclosing(_timed_answer(model, question, passages, trace)) as events:
-                    async for event in events:
-                        if isinstance(event, AnswerText):
-                            yield ServerSentEvent(event="text", data={"text": event.text})
-                        elif isinstance(event, AnswerDone):
-                            answer = event.answer
-                            await save_answer(session, message.id, answer, model.model)
-                            await session.commit()
-                            trace.outcome = "answered"
-                            done = AnswerOut(
-                                text=answer.text,
-                                found=answer.found,
-                                citations=[
-                                    CitationOut(
-                                        number=c.number,
-                                        document_id=c.passage.document_id,
-                                        filename=c.passage.filename,
-                                        page_start=c.passage.page_start,
-                                        page_end=c.passage.page_end,
-                                        headings=c.passage.headings,
-                                        text=c.passage.text,
-                                    )
-                                    for c in answer.citations
-                                ],
-                                input_tokens=answer.input_tokens,
-                                output_tokens=answer.output_tokens,
-                            )
-                            yield ServerSentEvent(event="done", data=done)
-            except Exception as error:
-                trace.outcome = "failed"
-                # Other errors could mention anything, so only what kind it was is kept.
-                expected = isinstance(error, EmbeddingError | ModelError | SpendingLimitError)
-                trace.error = str(error) if expected else type(error).__name__
-                raise
-            finally:
-                await _save_trace(session, saved.message_id, trace)
+            trace.versions |= {"answer_model": tools.model.model, "prompt": PROMPT_VERSION}
+            async with aclosing(_traced_answer(session, tools, message, history, trace)) as events:
+                async for event in events:
+                    yield event
     except ConversationNotFoundError:
-        message_text = "This conversation was deleted. Start a new one."
-        yield ServerSentEvent(event="error", data={"message": message_text})
-    except (EmbeddingError, SpendingLimitError, ModelError) as error:
-        # These messages are written for the user and never contain secrets.
+        yield _error("This conversation was deleted. Start a new one.")
+    except EXPLAINED as error:
         # Not in the log, though, where nothing a provider replied belongs.
         logger.warning("Question failed: %s", type(error).__name__)
-        yield ServerSentEvent(event="error", data={"message": str(error)})
+        yield _error(str(error))
     except Exception:
         logger.exception("Question failed unexpectedly")
-        yield ServerSentEvent(event="error", data={"message": "Something went wrong. Try again."})
+        yield _error("Something went wrong. Try again.")
