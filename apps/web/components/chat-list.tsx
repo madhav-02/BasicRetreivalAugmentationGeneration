@@ -51,9 +51,9 @@ export function ChatList({
         <ErrorText>{problem}</ErrorText>
       )}
       {chats === null ? (
-        !error && <p className="text-sm text-neutral-500">Loading…</p>
+        !error && <p className="text-sm text-muted">Loading…</p>
       ) : chats.length === 0 ? (
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-muted">
           Your chats will be kept here.
         </p>
       ) : (
@@ -61,7 +61,7 @@ export function ChatList({
           {chats.map(({ id, title }) => (
             <li
               key={id}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 ${id === openId ? "bg-neutral-100 dark:bg-neutral-900" : ""}`}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 ${id === openId ? "bg-surface" : ""}`}
             >
               <button
                 type="button"

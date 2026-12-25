@@ -36,12 +36,12 @@ const components: Components = {
     h("ol", { start, className: "flex list-decimal flex-col gap-1 pl-5" }, children),
   blockquote: styled(
     "blockquote",
-    "border-l-2 border-neutral-300 pl-3 dark:border-neutral-700",
+    "border-l-2 border-line pl-3",
   ),
-  code: styled("code", "rounded bg-neutral-100 px-1 text-sm dark:bg-neutral-900"),
+  code: styled("code", "rounded bg-surface px-1 text-sm"),
   pre: styled(
     "pre",
-    "overflow-x-auto rounded-md bg-neutral-100 p-3 dark:bg-neutral-900",
+    "overflow-x-auto rounded-md bg-surface p-3",
   ),
   // Wide tables scroll sideways on their own instead of stretching the page.
   table: ({ children }) =>
@@ -50,10 +50,10 @@ const components: Components = {
       { className: "overflow-x-auto" },
       h("table", { className: "text-left text-sm" }, children),
     ),
-  th: styled("th", "border-b border-neutral-400 px-2 py-1 font-semibold"),
+  th: styled("th", "border-b border-line px-2 py-1 font-semibold"),
   td: styled(
     "td",
-    "border-b border-neutral-200 px-2 py-1 align-top dark:border-neutral-800",
+    "border-b border-line px-2 py-1 align-top",
   ),
 };
 

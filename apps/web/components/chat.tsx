@@ -59,7 +59,7 @@ export function Chat({
 
   return (
     <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col gap-6">
-      {loading && <p className="text-sm text-neutral-500">Opening chat…</p>}
+      {loading && <p className="text-sm text-muted">Opening chat…</p>}
       {loadError && <ErrorText>{loadError}</ErrorText>}
       {!loading && !loadError && exchanges.length === 0 && (
         <p className={mutedText}>
@@ -95,7 +95,7 @@ export function Chat({
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={submitOnEnter}
-          className="resize-y rounded-md border border-neutral-300 bg-transparent p-3 dark:border-neutral-700"
+          className="resize-y rounded-md border border-line bg-transparent p-3"
         />
         {asking ? (
           <button

@@ -23,10 +23,10 @@ import { messageOf } from "@/lib/errors";
 const REFRESH_MS = 2000;
 
 const STATUS: Record<DocumentStatus, { label: string; dot: string }> = {
-  queued: { label: "Queued", dot: "bg-neutral-400" },
+  queued: { label: "Queued", dot: "bg-muted" },
   processing: { label: "Processing", dot: "animate-pulse bg-amber-500" },
-  ready: { label: "Ready", dot: "bg-green-600" },
-  failed: { label: "Failed", dot: "bg-red-600" },
+  ready: { label: "Ready", dot: "bg-success" },
+  failed: { label: "Failed", dot: "bg-danger" },
 };
 
 /** The documents, refreshed while any is being indexed or the last load failed. */
@@ -241,7 +241,7 @@ export function Documents({
       )}
 
       {documents === null ? (
-        !error && <p className="text-sm text-neutral-500">Loading…</p>
+        !error && <p className="text-sm text-muted">Loading…</p>
       ) : documents.length === 0 ? (
         <p className={`text-sm ${mutedText}`}>
           No documents yet. Upload a PDF, Word, Markdown or text
@@ -252,7 +252,7 @@ export function Documents({
           <p className={`text-sm ${mutedText}`}>
             Tick documents to ask only about those.
           </p>
-          <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+          <ul className="divide-y divide-line">
             {documents.map((document) => (
               <DocumentRow
                 key={document.id}

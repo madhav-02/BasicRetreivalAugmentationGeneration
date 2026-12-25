@@ -52,7 +52,7 @@ export function Feedback({
       onClick={() =>
         helpful === value ? save(null, "") : save(value, note.trim())
       }
-      className={`rounded px-1.5 py-0.5 hover:bg-neutral-200 dark:hover:bg-neutral-800 ${helpful === value ? "bg-neutral-200 dark:bg-neutral-800" : "opacity-60"}`}
+      className={`rounded px-1.5 py-0.5 hover:bg-surface ${helpful === value ? "bg-surface" : "opacity-60"}`}
     >
       {icon}
     </button>
@@ -72,7 +72,7 @@ export function Feedback({
             maxLength={MAX_NOTE_LENGTH}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-transparent px-2 py-1 dark:border-neutral-700"
+            className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1"
           />
           <button
             type="submit"

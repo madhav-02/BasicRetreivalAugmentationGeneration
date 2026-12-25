@@ -4,12 +4,12 @@ import { Workspace } from "@/components/workspace";
 import { checkConnection, type Connection } from "@/lib/health";
 
 const STATUS: Record<Connection, { label: string; dot: string }> = {
-  connected: { label: "Connected", dot: "bg-green-600" },
+  connected: { label: "Connected", dot: "bg-success" },
   "database-down": {
     label: "The API is running but can't reach the database",
     dot: "bg-amber-500",
   },
-  "api-down": { label: "Can't reach the API", dot: "bg-red-600" },
+  "api-down": { label: "Can't reach the API", dot: "bg-danger" },
 };
 
 function Status({ label, dot }: { label: string; dot: string }) {
@@ -35,7 +35,7 @@ export default function Home() {
         </h1>
         <Suspense
           fallback={
-            <Status label="Checking connection…" dot="bg-neutral-400" />
+            <Status label="Checking connection…" dot="bg-muted" />
           }
         >
           <ApiStatus />

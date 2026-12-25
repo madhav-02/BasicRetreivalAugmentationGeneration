@@ -17,7 +17,7 @@ import {
 
 export const metadata: Metadata = { title: "How this was answered" };
 
-const quiet = "text-sm text-neutral-600 dark:text-neutral-400";
+const quiet = "text-sm text-muted";
 
 async function readTrace(id: string): Promise<Trace> {
   let response: Response;
@@ -49,7 +49,7 @@ function Rows({ rows }: { rows: [label: string, value: string][] }) {
     <dl className="grid w-fit grid-cols-[auto_auto] gap-x-8 gap-y-1 text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="text-neutral-600 dark:text-neutral-400">{label}</dt>
+          <dt className="text-muted">{label}</dt>
           <dd className="wrap-anywhere tabular-nums">{value}</dd>
         </div>
       ))}
@@ -62,7 +62,7 @@ function Passage({ candidate }: { candidate: Candidate }) {
   const place = placeLabel(candidate);
   return (
     <li>
-      <details className="rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700">
+      <details className="rounded-md border border-line px-3 py-2 text-sm">
         <summary className="cursor-pointer wrap-anywhere">
           {passage !== null && `${passage}. `}
           {filename}

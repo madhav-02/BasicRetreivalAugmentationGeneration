@@ -41,7 +41,7 @@ export function Source({
           setOpen(true);
           dialog.current?.showModal();
         }}
-        className="text-left wrap-anywhere underline decoration-neutral-400 underline-offset-2"
+        className="text-left wrap-anywhere underline decoration-line underline-offset-2"
       >
         {name}
       </button>
@@ -167,7 +167,7 @@ function Pages({
           alt={`Page ${page} of ${citation.filename}`}
           onLoad={() => setState("shown")}
           onError={() => setState("failed")}
-          className="w-full border border-neutral-300"
+          className="w-full border border-line"
         />
       )}
     </div>
