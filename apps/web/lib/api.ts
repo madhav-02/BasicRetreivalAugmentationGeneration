@@ -1,6 +1,6 @@
 import "server-only";
-import { loginCookie, loginPath } from "./login";
-import { isSameOrigin } from "./same-origin";
+import { apiCookies, loginPath } from "./login";
+import { isKnownHost, isSameOrigin } from "./same-origin";
 
 export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
@@ -11,8 +11,18 @@ export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 export async function forwardToApi(
   request: Request,
   path: `/${string}`,
+  {
+    redirects = false,
+    fromOtherSites = false,
+  }: {
+    /** Lets the API send the browser elsewhere. */
+    redirects?: boolean;
+    /** Only for a GET that is safe for any website to link to. */
+    fromOtherSites?: boolean;
+  } = {},
 ): Promise<Response> {
-  if (!isSameOrigin(request.headers)) {
+  const allowed = fromOtherSites ? isKnownHost : isSameOrigin;
+  if (!allowed(request.headers)) {
     return Response.json({ detail: "Cross-site request" }, { status: 403 });
   }
 
@@ -23,14 +33,14 @@ export async function forwardToApi(
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  const login = loginCookie(request.headers.get("cookie"));
-  if (login !== null) headers.set("cookie", login);
+  const cookies = apiCookies(request.headers.get("cookie"));
+  if (cookies !== null) headers.set("cookie", cookies);
   const init: RequestInit & { duplex: "half" } = {
     method: request.method,
     headers,
     body: request.body,
     cache: "no-store",
-    redirect: "error",
+    redirect: redirects ? "manual" : "error",
     signal: request.signal, // stop the API's work if the browser goes away
     duplex: "half", // required when the body is a stream
   };
@@ -51,6 +61,8 @@ export async function forwardToApi(
       "x-content-type-options": "nosniff",
       "x-request-id": requestId,
     });
+    const location = response.headers.get("location");
+    if (redirects && location !== null) replyHeaders.set("location", location);
     const disposition = response.headers.get("content-disposition");
     if (disposition !== null) replyHeaders.set("content-disposition", disposition);
     for (const cookie of response.headers.getSetCookie()) {

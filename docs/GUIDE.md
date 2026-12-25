@@ -14,7 +14,7 @@ Upload your documents, ask questions about them, and get answers that show the p
 
 Your files, chats and backups are stored on your computer, and answers are written there by a model that Ollama runs. **Voyage** makes searching by meaning possible. It receives the text of the documents you upload and the questions you ask. Don't upload anything you wouldn't want to send to it.
 
-Accounts use two more services. **Resend** delivers the emails, so it sees your email address and username. **Have I Been Pwned** tells whether a new password has leaked before. It only gets the first 5 characters of a scrambled copy, never the password.
+Accounts use a few more services. **Google** only takes part if you choose **Continue with Google**, and tells the app your name and email address. **Resend** delivers the emails, so it sees your email address and username. **Have I Been Pwned** tells whether a new password has leaked before. It only gets the first 5 characters of a scrambled copy, never the password.
 
 You need an account: choose **Create an account** the first time, with a username, an email address and a password of at least 15 characters. Then open the link we email you. The app opens once your address is confirmed, and you can use it to reset a forgotten password. You stay logged in for up to 30 days, or 7 days without using the app. **Sign Out** is in the menu at the top right. For now, everyone with an account sees the same documents and chats, and the app can only be opened on your own computer.
 

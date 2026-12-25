@@ -24,6 +24,19 @@ export const readUser = cache(async (): Promise<User | null | undefined> => {
   }
 });
 
+/** Whether people can log in with Google here. */
+export async function canUseGoogle(): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_URL}/auth/options`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    return response.ok && (await response.json()).google === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Sends you to the login page if your login has ended, or back to your inbox if you haven't
  * confirmed your email. */
 export async function requireLogin(page: string): Promise<void> {

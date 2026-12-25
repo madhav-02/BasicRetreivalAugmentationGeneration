@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
+import { GoogleButton } from "@/components/google-button";
 import { LoginForm } from "@/components/login-form";
-import { safeNext } from "@/lib/login";
-import { readUser } from "@/lib/user";
+import { problemOf, safeNext } from "@/lib/login";
+import { canUseGoogle, readUser } from "@/lib/user";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -19,9 +20,21 @@ export function AccountPage({ title, children }: { title: string; children: Reac
 }
 
 async function Login({ isNew, search }: { isNew: boolean; search: Search }) {
-  const next = safeNext((await search).next);
+  const { next: wanted, problem: code } = await search;
+  const next = safeNext(wanted);
   if (await readUser()) redirect(next);
-  return <LoginForm isNew={isNew} next={next} />;
+  const problem = problemOf(code);
+  return (
+    <>
+      {problem !== null && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+      {(await canUseGoogle()) && <GoogleButton />}
+      <LoginForm isNew={isNew} next={next} />
+    </>
+  );
 }
 
 /** The login and sign-up pages, which differ only in their words and one field. */
