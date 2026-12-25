@@ -27,6 +27,7 @@ npm ci --prefix apps/web
 make db      # start the database
 make check   # formatting, linting, types, tests and web build
 make e2e     # the whole journey in a throwaway copy of the app, for free
+make audit   # known security flaws in the libraries used
 ```
 
 ## Layout
