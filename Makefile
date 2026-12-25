@@ -1,4 +1,4 @@
-.PHONY: up down db backup restore logs scorecard traps check e2e check-api check-web check-worker
+.PHONY: up down db backup restore logs scorecard final-check traps check e2e check-api check-web check-worker
 
 # This computer's time zone, such as Asia/Kolkata, since containers don't know it
 LOCAL_TZ = "$${TZ:-$$(readlink /etc/localtime | sed 's|.*zoneinfo/||')}"
@@ -48,6 +48,10 @@ traps:
 # If it is interrupted, run it again to continue.
 scorecard:
 	cd apps/api && $$(command -v caffeinate >/dev/null && echo caffeinate -i) uv run python -m app.evals.scorecard
+
+# The same for the questions set aside. Only once tuning is finished, or they lose their value.
+final-check:
+	cd apps/api && uv run python -m app.evals.scorecard --held-out
 
 check: check-api check-web
 

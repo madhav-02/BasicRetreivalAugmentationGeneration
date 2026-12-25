@@ -8,9 +8,15 @@ scores has changed.
 
 It also writes a file of answers for you to mark yourself, unless you have marks in it.
 Once marked, `python -m app.evals.marking` shows how often the judge agreed with you.
+
+    make final-check      (or: python -m app.evals.scorecard --held-out)
+
+scores the questions that were set aside instead. Only do this once tuning is finished: a
+question that has influenced a change can no longer show whether the change works in general.
 """
 
 import asyncio
+import sys
 import time
 from collections.abc import Callable, Sequence
 
@@ -138,13 +144,13 @@ async def _timed_answer(
     raise ModelError("The model stopped without finishing its answer.")
 
 
-async def _main() -> None:
+async def _main(held_out: bool) -> None:
     settings = get_settings()
     evals_dir = settings.data_dir / "evals"
-    # Held-out questions stay unseen until the final test, so tuning can't aim for them.
-    questions = [q for q in load_questions(evals_dir / "questions.toml") if not q.held_out]
+    questions = [q for q in load_questions(evals_dir / "questions.toml") if q.held_out == held_out]
     if not questions:
-        raise QuestionsError(["every question is held out, so there is nothing to score"])
+        problem = "no question is held out" if held_out else "every question is held out"
+        raise QuestionsError([f"{problem}, so there is nothing to score"])
     engine = create_async_engine(settings.database_url)
     try:
         async with (
@@ -185,7 +191,7 @@ async def _main() -> None:
 
 if __name__ == "__main__":
     try:
-        asyncio.run(_main())
+        asyncio.run(_main(held_out="--held-out" in sys.argv[1:]))
     except (EmbeddingError, SpendingLimitError, ModelError, QuestionsError) as error:
         raise SystemExit(f"\n{error}") from None
     except KeyboardInterrupt:
