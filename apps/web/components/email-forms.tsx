@@ -1,9 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Form, PasswordField, UsernameField } from "@/components/form";
-import { confirmEmail, forgotPassword, resetPassword } from "@/lib/auth";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { EmailField, Form, PasswordField, UsernameField } from "@/components/form";
+import {
+  confirmEmail,
+  correctEmail,
+  forgotPassword,
+  resetPassword,
+  sendConfirmation,
+} from "@/lib/auth";
 
 /** The code from the link in the email. It comes after the #, which isn't sent to the server. */
 function code(): string {
@@ -87,5 +94,62 @@ export function ConfirmEmailForm() {
         setConfirmed(true);
       }}
     />
+  );
+}
+
+/** Shown after signing up. Goes on by itself once you come back with your email confirmed. */
+export function CheckEmail({ email }: { email: string }) {
+  const router = useRouter();
+  const [timesSent, setTimesSent] = useState(0);
+  const [correcting, setCorrecting] = useState(false);
+
+  useEffect(() => {
+    // The page itself opens the app if the email is confirmed by now.
+    const check = () => router.refresh();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [router]);
+
+  return (
+    <>
+      <p className="wrap-anywhere">
+        Open the link we sent to <strong className="font-semibold">{email}</strong> to start using
+        the app. It can take a minute, and may be in your spam folder.
+      </p>
+      {correcting ? (
+        <Form
+          action="Send the link here"
+          busyAction="Sending…"
+          onSend={async (text) => {
+            await correctEmail(text("email"));
+            setCorrecting(false);
+            setTimesSent((times) => times + 1);
+            router.refresh();
+          }}
+        >
+          <EmailField label="Correct email" />
+        </Form>
+      ) : (
+        <>
+          {timesSent > 0 && <p role="status">We sent a new link. Only the newest one works.</p>}
+          <Form
+            key={timesSent} // ready to be used again
+            action="Send the link again"
+            busyAction="Sending…"
+            onSend={async () => {
+              await sendConfirmation();
+              setTimesSent((times) => times + 1);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setCorrecting(true)}
+            className="self-center text-sm text-muted underline"
+          >
+            Wrong address? Change it
+          </button>
+        </>
+      )}
+    </>
   );
 }

@@ -3,7 +3,7 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { messageOf } from "@/lib/errors";
 
-export const input =
+const input =
   "w-full rounded-lg border border-line bg-background px-3 py-2 focus-visible:border-muted focus-visible:outline-none";
 
 // The same as in apps/api/app/passwords.py.
@@ -59,7 +59,7 @@ export function Form({
   );
 }
 
-export function Field({
+function Field({
   label,
   hint,
   children,
@@ -89,6 +89,14 @@ export function UsernameField({ hint }: { hint?: string }) {
         maxLength={30}
         className={input}
       />
+    </Field>
+  );
+}
+
+export function EmailField({ label = "Email", hint }: { label?: string; hint?: string }) {
+  return (
+    <Field label={label} hint={hint}>
+      <input name="email" type="email" autoComplete="email" required className={input} />
     </Field>
   );
 }

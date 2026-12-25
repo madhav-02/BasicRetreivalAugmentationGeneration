@@ -24,7 +24,10 @@ export const readUser = cache(async (): Promise<User | null | undefined> => {
   }
 });
 
-/** Sends you to the login page if your login has ended. */
+/** Sends you to the login page if your login has ended, or back to your inbox if you haven't
+ * confirmed your email. */
 export async function requireLogin(page: string): Promise<void> {
-  if ((await readUser()) === null) redirect(loginPath(page));
+  const user = await readUser();
+  if (user === null) redirect(loginPath(page));
+  if (user?.email_confirmed === false) redirect("/check-email");
 }

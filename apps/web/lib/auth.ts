@@ -2,11 +2,16 @@
 
 import { explained } from "./errors.ts";
 
-async function post(path: string, fallback: string, body?: object): Promise<void> {
+async function send(
+  path: string,
+  fallback: string,
+  body?: object,
+  method = "POST",
+): Promise<void> {
   let response: Response;
   try {
     response = await fetch(`/api/auth/${path}`, {
-      method: "POST",
+      method,
       ...(body && {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -19,32 +24,37 @@ async function post(path: string, fallback: string, body?: object): Promise<void
 }
 
 export function logIn(username: string, password: string): Promise<void> {
-  return post("login", "Couldn't log you in", { username, password });
+  return send("login", "Couldn't log you in", { username, password });
 }
 
 export function signUp(username: string, email: string, password: string): Promise<void> {
-  return post("signup", "Couldn't create your account", { username, email, password });
+  return send("signup", "Couldn't create your account", { username, email, password });
 }
 
 export function logOut(): Promise<void> {
-  return post("logout", "Couldn't sign you out");
+  return send("logout", "Couldn't sign you out");
 }
 
 export function sendConfirmation(): Promise<void> {
-  return post("email/send", "Couldn't send the email");
+  return send("email/send", "Couldn't send the email");
+}
+
+/** For a mistyped address. Sends a link to the new one. */
+export function correctEmail(email: string): Promise<void> {
+  return send("email", "Couldn't change your email", { email }, "PUT");
 }
 
 /** With the code from the link in the email. */
 export function confirmEmail(code: string): Promise<void> {
-  return post("email/confirm", "Couldn't confirm your email", { code });
+  return send("email/confirm", "Couldn't confirm your email", { code });
 }
 
 /** Succeeds even if there is no such account, so it doesn't tell who has one. */
 export function forgotPassword(username: string): Promise<void> {
-  return post("password/forgot", "Couldn't send the email", { username });
+  return send("password/forgot", "Couldn't send the email", { username });
 }
 
 /** With the code from the link in the email. */
 export function resetPassword(code: string, password: string): Promise<void> {
-  return post("password/reset", "Couldn't change your password", { code, password });
+  return send("password/reset", "Couldn't change your password", { code, password });
 }
