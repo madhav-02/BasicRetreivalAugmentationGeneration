@@ -10,7 +10,7 @@ from pydantic import AfterValidator, BaseModel
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.db.models import LoginSession, PasswordCredential, User
+from app.db.models import AuthToken, LoginSession, PasswordCredential, User
 from app.db.session import SessionDep
 from app.email_links import Purpose, find_link, use_up
 from app.jobs import queue_email_link
@@ -54,6 +54,10 @@ class ForgottenPassword(BaseModel):
     username: TidyText
 
 
+class NewEmail(BaseModel):
+    email: TidyText
+
+
 class EmailCode(BaseModel):
     code: str
 
@@ -78,6 +82,11 @@ class UserOut(BaseModel):
         )
 
 
+def _check_email(email: str) -> None:
+    if len(email) > MAX_EMAIL_LENGTH or not EMAIL.fullmatch(email):
+        raise HTTPException(422, "Enter a valid email address")
+
+
 @router.post(
     "/signup",
     status_code=status.HTTP_201_CREATED,
@@ -93,8 +102,7 @@ async def sign_up(
         raise HTTPException(
             422, "Use 3 to 30 letters, numbers, dots, dashes or underscores for your username"
         )
-    if len(body.email) > MAX_EMAIL_LENGTH or not EMAIL.fullmatch(body.email):
-        raise HTTPException(422, "Enter a valid email address")
+    _check_email(body.email)
     try:
         await check_new_password(body.password)
     except UnsuitablePasswordError as error:
@@ -163,6 +171,35 @@ async def me(user: CurrentUser) -> UserOut:
 @router.post("/email/send", status_code=status.HTTP_202_ACCEPTED)
 async def send_confirmation(user: CurrentUser) -> None:
     """Sends another link to confirm your email address."""
+    await _email(user.id, "verify_email")
+
+
+@router.put(
+    "/email",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        409: {"description": "Your email is already confirmed"},
+        422: {"description": "Not an email address"},
+    },
+)
+async def correct_email(body: NewEmail, user: CurrentUser, session: SessionDep) -> None:
+    """For a mistyped address, which could never be confirmed. Sends a link to the new one."""
+    _check_email(body.email)
+    changed = await session.scalar(
+        update(User)
+        .where(User.id == user.id, User.email_verified_at.is_(None))
+        .values(email=body.email)
+        .returning(User.id)
+    )
+    if changed is None:
+        raise HTTPException(409, "Your email is already confirmed")
+    # A link sent to the old address mustn't confirm the new one.
+    await session.execute(
+        update(AuthToken)
+        .where(AuthToken.user_id == user.id, AuthToken.used_at.is_(None))
+        .values(used_at=func.now())
+    )
+    await session.commit()
     await _email(user.id, "verify_email")
 
 

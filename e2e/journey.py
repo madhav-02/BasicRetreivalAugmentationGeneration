@@ -2,12 +2,14 @@
 
 `make e2e` starts a separate copy of the app and runs this. Everything goes through the web
 app's address, as it does from your browser, and on to the API, the worker and the database.
-Only Voyage and Ollama are replaced (see providers.py). It needs nothing but Python.
+Only Voyage and Ollama are replaced (see providers.py), and no emails are sent. It needs
+nothing but Python and Docker.
 """
 
 import http.cookiejar
 import json
 import secrets
+import subprocess
 import sys
 import time
 import urllib.error
@@ -73,6 +75,13 @@ def ask(question, conversation=None):
     return events[0][1], [d["text"] for n, d in events if n == "text"], events[-1][1]
 
 
+def confirm_emails():
+    """Straight in the test copy's database, because it can't send any."""
+    statement = "UPDATE users SET email_verified_at = now()"
+    psql = ["psql", "-U", "rag", "-d", "rag", "-qc", statement]
+    subprocess.run(["docker", "compose", "-p", "rag-e2e", "exec", "-T", "db", *psql], check=True)
+
+
 def step(name):
     print(f"- {name}", flush=True)
 
@@ -92,6 +101,10 @@ def main():
     wrong = account | {"password": "not the password"}
     check(call("POST", "/api/auth/login", wrong)[0] == 401, "a wrong password was accepted")
     check(call("POST", "/api/auth/login", account)[0] == 200, "it couldn't log in")
+
+    step("nothing opens before the email is confirmed")
+    check(call("GET", "/api/documents")[0] == 403, "an unconfirmed account can list documents")
+    confirm_emails()
 
     step("the page opens and reaches the API")
     _, _, page = call("GET", "/")

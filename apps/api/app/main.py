@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.jobs import job_app
-from app.logins import current_user
+from app.logins import confirmed_user
 from app.logs import configure_logging
 from app.request_log import RequestLogMiddleware
 from app.routes import ask, auth, conversations, documents, health, traces
@@ -35,6 +35,6 @@ app.add_middleware(LocalOnlyMiddleware)
 app.add_middleware(RequestLogMiddleware)
 app.include_router(health.router)
 app.include_router(auth.router)
-# Everything else needs a login, checked before the request is looked at.
+# Everything else needs a login and a confirmed email, checked before the request is looked at.
 for router in (documents.router, ask.router, conversations.router, traces.router):
-    app.include_router(router, dependencies=[Depends(current_user)])
+    app.include_router(router, dependencies=[Depends(confirmed_user)])

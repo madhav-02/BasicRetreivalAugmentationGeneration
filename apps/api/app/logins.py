@@ -22,6 +22,7 @@ NOTE_USE_EVERY = timedelta(hours=1)
 MAX_USER_AGENT_LENGTH = 300
 
 NOT_LOGGED_IN = HTTPException(401, "Log in to continue")
+NOT_CONFIRMED = HTTPException(403, "Confirm your email to continue")
 
 
 def cookie_name() -> str:
@@ -111,3 +112,10 @@ async def current_user(request: Request) -> User:
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+async def confirmed_user(user: CurrentUser) -> User:
+    """The same, once they have shown that their email address is theirs."""
+    if user.email_verified_at is None:
+        raise NOT_CONFIRMED
+    return user

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.budget import SpendingLimitError
 from app.email_links import Purpose, send_link
-from app.emails import TemporaryEmailError
+from app.emails import EmailError, TemporaryEmailError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
 from app.ingestion.pipeline import ingest_document, mark_failed
 from app.logs import current_request_id, request_context
@@ -86,10 +86,12 @@ async def email_link(user_id: str | None, purpose: Purpose, request_id: str | No
         try:
             await send_link(engine, UUID(user_id), purpose)
         except Exception as error:
+            # Ours never repeat what the email service said, so they can be kept.
+            reason = str(error) if isinstance(error, EmailError) else type(error).__name__
             logger.warning(
                 "Could not send an email to user %s",
                 user_id,
-                extra={"fields": {"error": type(error).__name__, "purpose": purpose}},
+                extra={"fields": {"error": reason, "purpose": purpose}},
             )
             raise
         finally:

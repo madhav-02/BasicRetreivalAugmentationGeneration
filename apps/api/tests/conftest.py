@@ -50,7 +50,11 @@ def login(database: None) -> Iterator[dict[str, str]]:
     code = "the-code-in-the-cookie"
     engine = create_engine(get_settings().database_url)
     with engine.begin() as connection:
-        user = {"email": "tester@example.com", "name": "Tester"}
+        user = {
+            "email": "tester@example.com",
+            "name": "Tester",
+            "email_verified_at": datetime.now(UTC),
+        }
         user_id = connection.scalar(insert(User).values(user).returning(User.id))
         session = {
             "user_id": user_id,

@@ -233,3 +233,37 @@ def test_links_expire(visitor: TestClient, inbox: list[tuple[str, str]]) -> None
     sql("UPDATE auth_tokens SET expires_at = now()")
     response = visitor.post("/auth/email/confirm", json={"code": code_in(inbox[0])})
     assert response.status_code == 400
+
+
+def test_nothing_opens_before_the_email_is_confirmed(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM)
+    assert visitor.get("/documents").status_code == 403
+    visitor.post("/auth/email/confirm", json={"code": code_in(inbox[0])})
+    assert visitor.get("/documents").status_code == 200
+
+
+def test_a_mistyped_address_can_be_corrected_until_it_is_confirmed(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM | {"email": "sma@example.com"})
+    assert visitor.put("/auth/email", json={"email": "sam"}).status_code == 422
+    assert visitor.put("/auth/email", json={"email": "sam@example.com"}).status_code == 202
+    [wrong, right] = inbox
+    assert right[0] == "sam@example.com"
+
+    assert visitor.post("/auth/email/confirm", json={"code": code_in(wrong)}).status_code == 400
+    assert visitor.post("/auth/email/confirm", json={"code": code_in(right)}).status_code == 204
+    assert visitor.put("/auth/email", json={"email": "new@example.com"}).status_code == 409
+
+
+def test_correcting_the_address_ends_old_links_even_when_no_more_are_sent(
+    visitor: TestClient, inbox: list[tuple[str, str]]
+) -> None:
+    visitor.post("/auth/signup", json=SAM | {"email": "sma@example.com"})
+    for _ in range(email_links.MOST_PER_HOUR):
+        visitor.post("/auth/email/send")
+    visitor.put("/auth/email", json={"email": "sam@example.com"})
+    response = visitor.post("/auth/email/confirm", json={"code": code_in(inbox[-1])})
+    assert response.status_code == 400
