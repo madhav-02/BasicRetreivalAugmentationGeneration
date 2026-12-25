@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { APPLY_SAVED_THEME } from "@/lib/theme";
 import "./globals.css";
@@ -18,7 +19,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <header className="flex h-11 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
           <p className="text-sm font-semibold">Ask your documents</p>
-          <ThemeSwitch />
+          <div className="flex items-center gap-3">
+            <ThemeSwitch />
+            <ProfileMenu />
+          </div>
         </header>
         {children}
       </body>

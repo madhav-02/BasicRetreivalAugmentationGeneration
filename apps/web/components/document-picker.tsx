@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@/components/icons";
+import { useDropdown } from "@/components/use-dropdown";
 import type { Document } from "@/lib/documents";
 
 /** Limits a chat to some documents. None chosen means all of them. */
@@ -14,18 +15,8 @@ export function DocumentPicker({
   chosen: string[];
   onChange: (chosen: string[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, area, onKeyDown } = useDropdown();
   const [filter, setFilter] = useState("");
-  const picker = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function closeOutside(event: PointerEvent) {
-      if (!picker.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
-  }, [open]);
 
   const wanted = filter.trim().toLowerCase();
   const shown = documents.filter((d) => d.filename.toLowerCase().includes(wanted));
@@ -37,13 +28,7 @@ export function DocumentPicker({
         : `${chosen.length} documents`;
 
   return (
-    <div
-      ref={picker}
-      className="relative min-w-0"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false);
-      }}
-    >
+    <div ref={area} onKeyDown={onKeyDown} className="relative min-w-0">
       <button
         type="button"
         aria-expanded={open}
