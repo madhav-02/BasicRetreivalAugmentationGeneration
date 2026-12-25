@@ -28,7 +28,8 @@ function changeAddress(
   window.history[how](null, "", address.size === 0 ? "/" : `/?${address}`);
 }
 
-/** The arrow on the edge of the chat history. A phone has only the Chats button. */
+/** The arrow on the edge of the chat history, level with the Chats button in the bar. A
+ * phone has only that button. */
 function HistoryHandle({
   open,
   onToggle,
@@ -46,7 +47,7 @@ function HistoryHandle({
         aria-expanded={open}
         aria-controls="chat-history"
         onClick={onToggle}
-        className="absolute top-1/2 -left-px flex h-14 w-5 -translate-y-1/2 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface text-muted hover:bg-line hover:text-foreground"
+        className="absolute top-16 -left-px flex h-12 w-5 items-center justify-center rounded-r-lg border border-l-0 border-line bg-surface text-muted hover:bg-line hover:text-foreground"
       >
         <Icon name={open ? "chevronLeft" : "chevronRight"} size={16} />
       </button>
