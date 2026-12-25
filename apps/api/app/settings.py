@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     smtp_port: int = 465
     smtp_username: str = "resend"
 
+    # Lets people log in with Google (see app/google.py). Without these there is no such button.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+
     # Writes the answers: a model run on this computer by the Ollama app.
     ollama_url: str = "http://127.0.0.1:11434"
     answer_model: str = "qwen3.5:4b"

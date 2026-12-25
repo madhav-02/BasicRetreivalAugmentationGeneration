@@ -25,10 +25,10 @@ NOT_LOGGED_IN = HTTPException(401, "Log in to continue")
 NOT_CONFIRMED = HTTPException(403, "Confirm your email to continue")
 
 
-def cookie_name() -> str:
+def cookie_name(kind: str = "session") -> str:
     # Browsers accept a __Host- cookie only over HTTPS and only from this exact site, so
     # nothing else on the same domain can replace it.
-    return "__Host-session" if get_settings().cookie_secure else "session"
+    return f"__Host-{kind}" if get_settings().cookie_secure else kind
 
 
 def _hash(code: str) -> bytes:

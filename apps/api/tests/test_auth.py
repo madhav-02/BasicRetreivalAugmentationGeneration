@@ -160,6 +160,9 @@ def test_everything_else_needs_a_login(visitor: TestClient) -> None:
         "/auth/email/confirm",
         "/auth/password/forgot",
         "/auth/password/reset",
+        "/auth/options",
+        "/auth/google",
+        "/auth/google/callback",
     }
     tried = 0
     for path, methods in app.openapi()["paths"].items():

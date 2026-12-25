@@ -12,6 +12,9 @@ os.environ["VOYAGE_API_KEY"] = "not-a-real-key"
 os.environ["RESEND_API_KEY"] = "not-a-real-key"
 os.environ["SMTP_HOST"] = "127.0.0.1"
 os.environ["SMTP_PORT"] = "9"
+# Stand-ins too: no test talks to Google.
+os.environ["GOOGLE_CLIENT_ID"] = "test-client"
+os.environ["GOOGLE_CLIENT_SECRET"] = "not-a-real-secret"  # noqa: S105
 # The test client sends requests to "testserver".
 os.environ["ALLOWED_HOSTS"] = '["127.0.0.1", "localhost", "[::1]", "api", "testserver"]'
 

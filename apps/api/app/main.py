@@ -8,7 +8,7 @@ from app.jobs import job_app
 from app.logins import confirmed_user
 from app.logs import configure_logging
 from app.request_log import RequestLogMiddleware
-from app.routes import ask, auth, conversations, documents, health, traces
+from app.routes import ask, auth, auth_google, conversations, documents, health, traces
 from app.security import LocalOnlyMiddleware
 from app.settings import get_settings
 
@@ -35,6 +35,7 @@ app.add_middleware(LocalOnlyMiddleware)
 app.add_middleware(RequestLogMiddleware)
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(auth_google.router)
 # Everything else needs a login and a confirmed email, checked before the request is looked at.
 for router in (documents.router, ask.router, conversations.router, traces.router):
     app.include_router(router, dependencies=[Depends(confirmed_user)])
