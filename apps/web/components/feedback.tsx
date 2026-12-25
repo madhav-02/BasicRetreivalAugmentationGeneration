@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { ErrorText, outlineButton } from "@/components/ui";
 import { giveFeedback } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 
@@ -76,16 +77,14 @@ export function Feedback({
           <button
             type="submit"
             disabled={saving || note.trim() === savedNote}
-            className="rounded-md border border-neutral-300 px-2 py-1 disabled:opacity-60 dark:border-neutral-700"
+            className={outlineButton}
           >
             {note.trim() === savedNote && savedNote !== "" ? "Saved" : "Save"}
           </button>
         </form>
       )}
       {error && (
-        <p role="alert" className="text-red-700 dark:text-red-400">
-          {error}
-        </p>
+        <ErrorText>{error}</ErrorText>
       )}
     </div>
   );

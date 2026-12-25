@@ -2,6 +2,13 @@
 
 import { type ChangeEvent, useEffect, useState } from "react";
 import {
+  dangerText,
+  ErrorText,
+  mutedText,
+  primaryButton,
+  smallButton,
+} from "@/components/ui";
+import {
   type Document,
   deleteDocument,
   type DocumentStatus,
@@ -57,9 +64,6 @@ function useDocuments() {
   return { documents, error, reload: () => setVersion((v) => v + 1) };
 }
 
-const small =
-  "rounded px-1.5 py-0.5 text-sm hover:bg-neutral-200 disabled:opacity-60 dark:hover:bg-neutral-800";
-
 function DocumentRow({
   document,
   chosen,
@@ -103,12 +107,12 @@ function DocumentRow({
           />
           <span className="truncate font-medium">{document.filename}</span>
         </label>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className={`text-sm ${mutedText}`}>
           {formatSize(document.size_bytes)}
           {pages !== null && ` · ${pages} ${pages === 1 ? "page" : "pages"}`}
         </p>
         {document.error && (
-          <p className="text-sm text-red-700 dark:text-red-400">
+          <p className={`text-sm ${dangerText}`}>
             {document.error}
           </p>
         )}
@@ -118,9 +122,7 @@ function DocumentRow({
           </p>
         )}
         {error && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-            {error}
-          </p>
+          <ErrorText>{error}</ErrorText>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -140,7 +142,7 @@ function DocumentRow({
                     onChoose(false);
                   })
                 }
-                className={`${small} text-red-700 dark:text-red-400`}
+                className={`${smallButton} ${dangerText}`}
               >
                 Delete
               </button>
@@ -148,7 +150,7 @@ function DocumentRow({
                 type="button"
                 disabled={working}
                 onClick={() => setConfirming(false)}
-                className={small}
+                className={smallButton}
               >
                 Keep
               </button>
@@ -160,7 +162,7 @@ function DocumentRow({
                   type="button"
                   disabled={working}
                   onClick={() => run(retryDocument)}
-                  className={small}
+                  className={smallButton}
                 >
                   Try again
                 </button>
@@ -170,7 +172,7 @@ function DocumentRow({
                 disabled={working}
                 onClick={() => setConfirming(true)}
                 aria-label={`Delete ${document.filename}`}
-                className={small}
+                className={smallButton}
               >
                 ×
               </button>
@@ -217,7 +219,9 @@ export function Documents({
         <h2 id="documents" className="text-lg font-semibold">
           Documents
         </h2>
-        <label className="relative cursor-pointer rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600 has-disabled:cursor-default has-disabled:opacity-60">
+        <label
+          className={`relative cursor-pointer ${primaryButton} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600 has-disabled:cursor-default has-disabled:opacity-60`}
+        >
           {uploading === null ? "Upload file" : "Uploading…"}
           <input
             type="file"
@@ -230,39 +234,35 @@ export function Documents({
       </div>
 
       {uploadError && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-          {uploadError}
-        </p>
+        <ErrorText>{uploadError}</ErrorText>
       )}
       {error && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-          {error}. Trying again…
-        </p>
+        <ErrorText>{error}. Trying again…</ErrorText>
       )}
 
       {documents === null ? (
         !error && <p className="text-sm text-neutral-500">Loading…</p>
       ) : documents.length === 0 ? (
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className={`text-sm ${mutedText}`}>
           No documents yet. Upload a PDF, Word, Markdown or text
           file to get started.
         </p>
       ) : (
         <>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          <p className={`text-sm ${mutedText}`}>
             Tick documents to ask only about those.
           </p>
-        <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
-          {documents.map((document) => (
-            <DocumentRow
-              key={document.id}
-              document={document}
-              chosen={chosen.includes(document.id)}
-              onChoose={(yes) => onChoose(document.id, yes)}
-              onChanged={reload}
-            />
-          ))}
-        </ul>
+          <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+            {documents.map((document) => (
+              <DocumentRow
+                key={document.id}
+                document={document}
+                chosen={chosen.includes(document.id)}
+                onChoose={(yes) => onChoose(document.id, yes)}
+                onChanged={reload}
+              />
+            ))}
+          </ul>
         </>
       )}
     </section>

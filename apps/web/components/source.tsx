@@ -1,11 +1,9 @@
 "use client";
 
 import { type ReactNode, useRef, useState } from "react";
+import { mutedText, outlineButton } from "@/components/ui";
 import { type Citation, placeLabel } from "@/lib/ask";
 import { AnswerText } from "@/lib/markdown";
-
-const button =
-  "rounded-md border border-neutral-300 px-2 py-1 disabled:opacity-60 dark:border-neutral-700";
 
 /** One source of an answer. Clicking it shows where the answer came from. */
 export function Source({
@@ -28,7 +26,7 @@ export function Source({
     <button
       type="button"
       onClick={() => dialog.current?.close()}
-      className={button}
+      className={outlineButton}
     >
       Close
     </button>
@@ -72,7 +70,7 @@ export function Source({
 
 function OpenFile({ url, children }: { url: string; children: string }) {
   return (
-    <a href={url} target="_blank" rel="noreferrer" className={button}>
+    <a href={url} target="_blank" rel="noreferrer" className={outlineButton}>
       {children}
     </a>
   );
@@ -99,7 +97,7 @@ function Passage({
         {close}
       </div>
       {section !== null && (
-        <p className="text-neutral-600 dark:text-neutral-400">{section}</p>
+        <p className={mutedText}>{section}</p>
       )}
       {/* Only a plain text file's passages aren't Markdown. */}
       {citation.filename.toLowerCase().endsWith(".txt") ? (
@@ -143,7 +141,7 @@ function Pages({
           type="button"
           disabled={page === 1}
           onClick={() => turnTo(page - 1)}
-          className={button}
+          className={outlineButton}
         >
           Previous
         </button>
@@ -151,7 +149,7 @@ function Pages({
           type="button"
           disabled={state === "failed"}
           onClick={() => turnTo(page + 1)}
-          className={button}
+          className={outlineButton}
         >
           Next
         </button>

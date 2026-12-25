@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { dangerText, ErrorText, primaryButton, smallButton } from "@/components/ui";
 import { type Conversation, deleteConversation } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
-
-const small =
-  "rounded px-1.5 py-0.5 text-sm hover:bg-neutral-200 dark:hover:bg-neutral-800";
 
 export function ChatList({
   chats,
@@ -44,15 +42,13 @@ export function ChatList({
         <button
           type="button"
           onClick={() => onOpen(null)}
-          className="rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background"
+          className={primaryButton}
         >
           New chat
         </button>
       </div>
       {problem && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-          {problem}
-        </p>
+        <ErrorText>{problem}</ErrorText>
       )}
       {chats === null ? (
         !error && <p className="text-sm text-neutral-500">Loading…</p>
@@ -81,14 +77,14 @@ export function ChatList({
                   <button
                     type="button"
                     onClick={() => remove(id)}
-                    className={`${small} text-red-700 dark:text-red-400`}
+                    className={`${smallButton} ${dangerText}`}
                   >
                     Delete
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirming(null)}
-                    className={small}
+                    className={smallButton}
                   >
                     Keep
                   </button>
@@ -98,7 +94,7 @@ export function ChatList({
                   type="button"
                   onClick={() => setConfirming(id)}
                   aria-label={`Delete “${title}”`}
-                  className={small}
+                  className={smallButton}
                 >
                   ×
                 </button>
