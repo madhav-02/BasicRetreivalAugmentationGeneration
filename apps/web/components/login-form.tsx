@@ -65,6 +65,7 @@ export function LoginForm({ isNew, next }: { isNew: boolean; next: string }) {
         <span className="relative">
           <input
             name="password"
+            aria-label="Password"
             type={visible ? "text" : "password"}
             autoComplete={isNew ? "new-password" : "current-password"}
             required
