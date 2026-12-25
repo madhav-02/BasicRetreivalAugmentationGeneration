@@ -6,8 +6,11 @@ import { Bar, type View } from "@/components/bar";
 import { Chat } from "@/components/chat";
 import { ChatList } from "@/components/chat-list";
 import { Documents } from "@/components/documents";
+import { UndoList } from "@/components/undo-list";
+import { useDeletions } from "@/components/use-deletions";
 import { useDocuments } from "@/components/use-documents";
 import { RecentChats } from "@/components/start";
+import { useUploads } from "@/components/use-uploads";
 import { type Conversation, listConversations } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 
@@ -31,7 +34,10 @@ export function Workspace({ children }: { children: ReactNode }) {
   const fromAddress = address.get("chat");
   const view: View = address.get("view") === "documents" ? "documents" : "chat";
   const [chatsOpen, setChatsOpen] = useState(false);
-  const { documents, error: documentsError, reload } = useDocuments();
+  const { documents: all, error: documentsError, reload } = useDocuments();
+  const uploads = useUploads(reload);
+  const deletions = useDeletions();
+  const documents = all?.filter((d) => !deletions.hidden.includes(d.id)) ?? null;
   // A new key gives a fresh Chat. It stays the same when a new chat gets its id, because
   // that happens while its first answer is being written.
   const [open, setOpen] = useState({ key: 0, id: fromAddress });
@@ -117,11 +123,20 @@ export function Workspace({ children }: { children: ReactNode }) {
               <Documents
                 documents={documents}
                 error={documentsError}
-                reload={reload}
+                uploads={uploads.uploads}
+                onFiles={uploads.add}
+                onDismiss={uploads.dismiss}
+                onDelete={deletions.remove}
+                onChanged={reload}
               />
             </div>
           </main>
         )}
+        <UndoList
+          documents={deletions.undoable}
+          error={deletions.error}
+          onUndo={deletions.undo}
+        />
       </div>
     </div>
   );

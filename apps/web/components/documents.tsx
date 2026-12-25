@@ -1,60 +1,152 @@
 "use client";
 
-import { type ChangeEvent, useState } from "react";
+import { type DragEvent, useState } from "react";
+import { Icon } from "@/components/icons";
 import {
   dangerText,
   ErrorText,
   mutedText,
-  primaryButton,
   smallButton,
 } from "@/components/ui";
+import type { Upload } from "@/components/use-uploads";
 import {
   type Document,
-  deleteDocument,
-  type DocumentStatus,
+  filesAhead,
   formatSize,
   retryDocument,
-  uploadDocument,
 } from "@/lib/documents";
 import { messageOf } from "@/lib/errors";
 
-const STATUS: Record<DocumentStatus, { label: string; dot: string }> = {
-  queued: { label: "Queued", dot: "bg-muted" },
-  processing: { label: "Processing", dot: "animate-pulse bg-amber-500" },
-  ready: { label: "Ready", dot: "bg-success" },
-  failed: { label: "Failed", dot: "bg-danger" },
-};
+const ACCEPTED = ".pdf,.docx,.md,.markdown,.txt";
+
+/** Takes files that are chosen or dropped. */
+function DropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
+  const [over, setOver] = useState(false);
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    setOver(false);
+    onFiles([...event.dataTransfer.files]);
+  }
+
+  return (
+    <label
+      onDragOver={(event) => {
+        event.preventDefault(); // or the browser opens the file instead
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={drop}
+      className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed p-6 text-center focus-within:border-accent hover:bg-surface ${over ? "border-accent bg-accent-soft" : "border-muted"}`}
+    >
+      <Icon name="upload" size={22} />
+      <span className="font-medium">Drop files here, or choose files</span>
+      <span className={`text-sm ${mutedText}`}>
+        PDF, Word, Markdown or text
+      </span>
+      <input
+        type="file"
+        multiple
+        accept={ACCEPTED}
+        className="sr-only"
+        onChange={(event) => {
+          onFiles([...(event.currentTarget.files ?? [])]);
+          event.currentTarget.value = ""; // so the same file can be chosen again
+        }}
+      />
+    </label>
+  );
+}
+
+function UploadRow({
+  upload: { name, error, started },
+  onDismiss,
+}: {
+  upload: Upload;
+  onDismiss: () => void;
+}) {
+  return (
+    <li className="flex items-center gap-3 py-3">
+      <Icon name="upload" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium" title={name}>
+          {name}
+        </p>
+        {error !== null && <ErrorText>{error}</ErrorText>}
+      </div>
+      {error === null ? (
+        <Badge look="bg-accent-soft text-accent">
+          {started ? "Uploading…" : "Waiting to upload"}
+        </Badge>
+      ) : (
+        <button type="button" onClick={onDismiss} className={smallButton}>
+          Dismiss
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Badge({ look, children }: { look: string; children: string }) {
+  return (
+    <span className={`shrink-0 rounded-md px-2 py-0.5 text-sm ${look}`}>
+      {children}
+    </span>
+  );
+}
+
+function Status({ document, ahead }: { document: Document; ahead: number }) {
+  switch (document.status) {
+    case "ready":
+      return <Badge look="text-success">Ready</Badge>;
+    case "failed":
+      return <Badge look="text-danger">Failed</Badge>;
+    case "processing":
+      return <Badge look="bg-accent-soft text-accent">Reading…</Badge>;
+    case "queued":
+      return (
+        <Badge look="bg-surface text-muted">
+          {ahead === 0
+            ? "Next in line"
+            : `Waiting, ${ahead} ${ahead === 1 ? "file" : "files"} ahead`}
+        </Badge>
+      );
+  }
+}
 
 function DocumentRow({
   document,
+  ahead,
+  onDelete,
   onChanged,
 }: {
   document: Document;
+  /** How many files are read before this one. */
+  ahead: number;
+  onDelete: () => void;
   onChanged: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { label, dot } = STATUS[document.status];
   const pages = document.page_count;
 
-  async function run(action: (id: string) => Promise<void>) {
+  async function retry() {
     setWorking(true);
     setError(null);
     try {
-      await action(document.id);
+      await retryDocument(document.id);
       onChanged();
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
       setWorking(false);
-      setConfirming(false);
     }
   }
 
   return (
-    <li className="flex items-start justify-between gap-4 py-3">
-      <div className="min-w-0">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+      <Icon name="file" />
+      <div className="min-w-0 flex-1 basis-48">
         <p className="truncate font-medium" title={document.filename}>
           {document.filename}
         </p>
@@ -63,146 +155,104 @@ function DocumentRow({
           {pages !== null && ` · ${pages} ${pages === 1 ? "page" : "pages"}`}
         </p>
         {document.error && (
-          <p className={`text-sm ${dangerText}`}>
-            {document.error}
-          </p>
+          <p className={`text-sm ${dangerText}`}>{document.error}</p>
         )}
-        {confirming && (
-          <p className="text-sm">
-            Delete this file and everything indexed from it?
-          </p>
-        )}
-        {error && (
-          <ErrorText>{error}</ErrorText>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <p className="flex items-center gap-2 text-sm">
-          <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
-          {label}
-        </p>
-        <div className="flex gap-1">
-          {confirming ? (
-            <>
-              <button
-                type="button"
-                disabled={working}
-                onClick={() => run(deleteDocument)}
-                className={`${smallButton} ${dangerText}`}
-              >
-                Delete
-              </button>
-              <button
-                type="button"
-                disabled={working}
-                onClick={() => setConfirming(false)}
-                className={smallButton}
-              >
-                Keep
-              </button>
-            </>
-          ) : (
-            <>
-              {document.status === "failed" && (
-                <button
-                  type="button"
-                  disabled={working}
-                  onClick={() => run(retryDocument)}
-                  className={smallButton}
-                >
-                  Try again
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={working}
-                onClick={() => setConfirming(true)}
-                aria-label={`Delete ${document.filename}`}
-                className={smallButton}
-              >
-                ×
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      <Status document={document} ahead={ahead} />
+      {document.status === "failed" && (
+        <button
+          type="button"
+          disabled={working}
+          onClick={retry}
+          className={smallButton}
+        >
+          Try again
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label={`Delete ${document.filename}`}
+        title="Delete"
+        className="rounded p-1 text-muted hover:bg-surface hover:text-foreground"
+      >
+        <Icon name="trash" />
+      </button>
     </li>
   );
 }
 
+/** Everything about your files: adding, following along and deleting. */
 export function Documents({
   documents,
   error,
-  reload,
+  uploads,
+  onFiles,
+  onDismiss,
+  onDelete,
+  onChanged,
 }: {
   documents: Document[] | null;
   error: string | null;
-  reload: () => void;
+  uploads: Upload[];
+  onFiles: (files: File[]) => void;
+  onDismiss: (key: number) => void;
+  onDelete: (document: Document) => void;
+  onChanged: () => void;
 }) {
-  const [uploading, setUploading] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    setUploading(file.name);
-    setUploadError(null);
-    try {
-      await uploadDocument(file);
-      reload();
-    } catch (reason) {
-      setUploadError(`${file.name}: ${messageOf(reason)}`);
-    } finally {
-      setUploading(null);
-      input.value = ""; // so choosing the same file again still counts as a change
-    }
-  }
+  const [filter, setFilter] = useState("");
+  const wanted = filter.trim().toLowerCase();
+  const shown = documents?.filter((d) => d.filename.toLowerCase().includes(wanted));
 
   return (
-    <section aria-labelledby="documents" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="documents" className="text-lg font-semibold">
+    <section aria-labelledby="documents" className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="documents" className="text-xl font-semibold">
           Documents
         </h2>
-        <label
-          className={`relative cursor-pointer ${primaryButton} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600 has-disabled:cursor-default has-disabled:opacity-60`}
-        >
-          {uploading === null ? "Upload file" : "Uploading…"}
-          <input
-            type="file"
-            accept=".pdf,.docx,.md,.markdown,.txt"
-            className="sr-only"
-            disabled={uploading !== null}
-            onChange={upload}
-          />
-        </label>
+        <input
+          type="search"
+          aria-label="Search by name"
+          placeholder="Search by name"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          className="rounded-md border border-line bg-transparent px-3 py-1.5 text-sm"
+        />
       </div>
-
-      {uploadError && (
-        <ErrorText>{uploadError}</ErrorText>
+      <DropZone onFiles={onFiles} />
+      {error && <ErrorText>{error}. Trying again…</ErrorText>}
+      {uploads.length > 0 && (
+        <ul aria-label="Uploads" className="divide-y divide-line">
+          {uploads.map((upload) => (
+            <UploadRow
+              key={upload.key}
+              upload={upload}
+              onDismiss={() => onDismiss(upload.key)}
+            />
+          ))}
+        </ul>
       )}
-      {error && (
-        <ErrorText>{error}. Trying again…</ErrorText>
-      )}
-
-      {documents === null ? (
-        !error && <p className="text-sm text-muted">Loading…</p>
-      ) : documents.length === 0 ? (
+      {documents === null || shown === undefined ? (
+        !error && <p className={`text-sm ${mutedText}`}>Loading…</p>
+      ) : shown.length === 0 ? (
         <p className={`text-sm ${mutedText}`}>
-          No documents yet. Upload a PDF, Word, Markdown or text
-          file to get started.
+          {documents.length === 0
+            ? "No documents yet."
+            : "No document has that in its name."}
         </p>
       ) : (
-          <ul className="divide-y divide-line">
-            {documents.map((document) => (
-              <DocumentRow
-                key={document.id}
-                document={document}
-                onChanged={reload}
-              />
-            ))}
-          </ul>
+        <ul className="divide-y divide-line">
+          {shown.map((document) => (
+            <DocumentRow
+              key={document.id}
+              document={document}
+              ahead={filesAhead(document, documents)}
+              onDelete={() => onDelete(document)}
+              onChanged={onChanged}
+            />
+          ))}
+        </ul>
       )}
     </section>
   );
