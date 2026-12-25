@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     Text,
@@ -22,8 +23,9 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import INET, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 EMBEDDING_DIMENSIONS = 1024
@@ -41,6 +43,95 @@ class Base(DeclarativeBase):
         }
     )
     type_annotation_map = {str: Text, datetime: DateTime(timezone=True)}  # noqa: RUF012
+
+
+class User(Base):
+    """A person who can log in, with a password, with Google, or with either."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('admin', 'member')", name="role"),
+        # Sam@example.com and sam@example.com are the same person.
+        Index("uq_users_email_lower", text("lower(email)"), unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    email: Mapped[str]
+    name: Mapped[str]
+    role: Mapped[str] = mapped_column(server_default="member")
+    # Empty until they show that the address is theirs.
+    email_verified_at: Mapped[datetime | None]
+    # Once set, they can't log in.
+    disabled_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PasswordCredential(Base):
+    """Someone's password. People who only use Google have none."""
+
+    __tablename__ = "password_credentials"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Argon2id. The text includes its salt and settings.
+    password_hash: Mapped[str]
+    changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class OAuthAccount(Base):
+    """An account elsewhere that someone logs in with."""
+
+    __tablename__ = "oauth_accounts"
+    __table_args__ = (
+        CheckConstraint("provider IN ('google')", name="provider"),
+        UniqueConstraint("user_id", "provider"),
+    )
+
+    # Together the key, so one Google account can never open two people's accounts.
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    # The provider's permanent ID for them. Unlike an email address, it never changes.
+    provider_account_id: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class LoginSession(Base):
+    """A browser that is logged in."""
+
+    __tablename__ = "sessions"
+    __table_args__ = (CheckConstraint("octet_length(token_hash) = 32", name="token_hash"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # SHA-256 of the code in the browser's cookie. The code itself is never stored, so a copy
+    # of the database can't be used to log in.
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_used_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class AuthToken(Base):
+    """A link sent by email that works once."""
+
+    __tablename__ = "auth_tokens"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('verify_email', 'reset_password')", name="purpose"),
+        CheckConstraint("octet_length(token_hash) = 32", name="token_hash"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str]
+    # SHA-256 of the code in the link, which is never stored either.
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+    used_at: Mapped[datetime | None]
 
 
 class DocumentStatus(StrEnum):
