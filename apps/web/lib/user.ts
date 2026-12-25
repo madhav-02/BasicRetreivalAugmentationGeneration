@@ -5,7 +5,7 @@ import { cache } from "react";
 import { API_URL } from "./api";
 import { loginCookie, loginPath } from "./login";
 
-export type User = { id: string; name: string; email: string };
+export type User = { id: string; name: string; email: string; email_confirmed: boolean };
 
 /** Who is logged in. Null if nobody is, and undefined if the API can't be asked. */
 export const readUser = cache(async (): Promise<User | null | undefined> => {

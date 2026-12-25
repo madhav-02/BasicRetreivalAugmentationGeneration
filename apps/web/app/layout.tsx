@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 async function Profile() {
   const user = await readUser();
-  return user ? <ProfileMenu name={user.name} email={user.email} /> : null;
+  return user ? <ProfileMenu user={user} /> : null;
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -11,5 +11,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Every page except these. Requests under /api get a reply from the API instead.
-  matcher: ["/((?!api/|_next/|login$|signup$|favicon.ico$).*)"],
+  matcher: ["/((?!api/|_next/|login$|signup$|forgot-password$|reset-password$|confirm-email$|favicon.ico$).*)"],
 };
