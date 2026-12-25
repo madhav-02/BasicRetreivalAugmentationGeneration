@@ -75,6 +75,9 @@ def main():
     step("the page opens and reaches the API")
     _, _, page = call("GET", "/")
     check(b"Connected" in page, "the page doesn't say Connected")
+    with urllib.request.urlopen(WEB) as response:
+        policy = response.headers.get("content-security-policy", "")
+    check("frame-ancestors 'none'" in policy, "the page has no content security policy")
     check(get_json("/api/documents") == [], "the test copy should start without documents")
 
     step("a PDF is uploaded, read and indexed")

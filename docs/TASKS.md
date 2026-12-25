@@ -90,7 +90,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 - [x] **5.10 Backup.** Nightly copy of database and files, with old copies removed. *Check:* a backup is created on schedule.
 - [x] **5.11 Restore.** Restore command. *Check:* restores into an empty system and answers a question.
 - [x] **5.12 End-to-end test.** Automated upload, ask, cite and delete, with providers faked. *Check:* passes in the CI commands.
-- [ ] **5.13 Security review.** Review the code, dependencies and exposed ports. *Check:* serious findings fixed.
+- [x] **5.13 Security review.** Review the code, dependencies and exposed ports. *Check:* serious findings fixed.
 - [ ] **5.14 User guide.** Setup, daily use, backup and troubleshooting. *Check:* following it from a fresh clone works.
 
 ## Phase 6: Deployment (optional)
