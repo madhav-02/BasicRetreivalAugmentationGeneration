@@ -1,4 +1,4 @@
-.PHONY: up down db backup restore logs scorecard final-check traps check e2e check-api check-web check-worker
+.PHONY: up down db backup restore logs scorecard final-check traps check audit e2e check-api check-web check-worker
 
 # This computer's time zone, such as Asia/Kolkata, since containers don't know it
 LOCAL_TZ = "$${TZ:-$$(readlink /etc/localtime | sed 's|.*zoneinfo/||')}"
@@ -60,6 +60,13 @@ check-api:
 
 check-web:
 	cd apps/web && npm run lint && npm run typecheck && npm test && npm run build
+
+# Looks for known security flaws in the libraries used. Sends only their names and versions.
+# The ignored one is in Pillow's ImageMath, which the app doesn't use, and has no fix yet.
+audit:
+	cd apps/api && uv audit --locked --preview-features audit-command \
+		--ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+	cd apps/web && npm audit
 
 # Uploads, asks, checks the source and deletes, in a separate copy of the app that is thrown
 # away afterwards. Voyage and Ollama are replaced by stand-ins, so it costs nothing.
