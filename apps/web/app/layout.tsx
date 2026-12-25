@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col">
         <header className="flex h-11 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
-          <p className="text-sm font-semibold">Ask your documents</p>
+          <Link href="/" className="text-sm font-semibold">
+            Ask your documents
+          </Link>
           <div className="flex items-center gap-3">
             <ThemeSwitch />
             <Suspense>

@@ -89,7 +89,9 @@ def step(name):
 def main():
     step("nothing opens without a login")
     _, _, page = call("GET", "/")
-    check(b"Log in" in page, "visitors aren't sent to the login page")
+    check(b"Create an account" in page, "visitors don't see the landing page")
+    _, _, page = call("GET", "/?view=documents")
+    check(b"Username" in page, "visitors aren't sent to the login page")
     check(call("GET", "/api/documents")[0] == 401, "visitors can list the documents")
 
     step("an account can be made, left and entered again")
