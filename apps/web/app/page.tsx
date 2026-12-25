@@ -28,7 +28,8 @@ async function ApiStatus() {
 
 export default function Home() {
   return (
-    <div className="flex h-dvh flex-col">
+    // The window without the header.
+    <div className="flex h-[calc(100dvh-2.75rem)] flex-col">
       <h1 className="sr-only">Ask your documents</h1>
       {/* Which chat is open comes from the address, known only in the browser. */}
       <Suspense>

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ThemeSwitch } from "@/components/theme-switch";
+import { APPLY_SAVED_THEME } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,8 +10,18 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="flex min-h-full flex-col">{children}</body>
+    // The script below changes <html> before React sees it, which is fine.
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME }} />
+      </head>
+      <body className="flex min-h-full flex-col">
+        <header className="flex h-11 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
+          <p className="text-sm font-semibold">Ask your documents</p>
+          <ThemeSwitch />
+        </header>
+        {children}
+      </body>
     </html>
   );
 }
