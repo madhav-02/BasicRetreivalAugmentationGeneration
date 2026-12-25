@@ -5,7 +5,6 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from procrastinate import RetryStrategy
 from procrastinate.jobs import Status
 
 from app import jobs
@@ -43,15 +42,6 @@ def embedder(monkeypatch: pytest.MonkeyPatch) -> FlakyEmbedder:
         return make()
 
     monkeypatch.setattr(jobs, "make_embedder", make_embedder)
-    # The real job's rule, without the waits between attempts.
-    monkeypatch.setattr(
-        jobs.ingest,
-        "retry_strategy",
-        RetryStrategy(
-            max_attempts=jobs.INGEST_RETRY.max_attempts,
-            retry_exceptions=jobs.INGEST_RETRY.retry_exceptions,
-        ),
-    )
     return fake
 
 
@@ -75,22 +65,13 @@ def test_job_indexes_the_document(uploads_dir: Path, embedder: FlakyEmbedder) ->
     assert len(chunks) == 2
 
 
-def test_embedding_outage_is_retried(uploads_dir: Path, embedder: FlakyEmbedder) -> None:
-    embedder.failures = 2
-    document_id = add_document(uploads_dir)
-    assert asyncio.run(run_ingest_job(document_id)) == Status.SUCCEEDED
-    assert len(embedder.calls) == 3
-    document, _ = load(document_id)
-    assert document.status == DocumentStatus.READY
-
-
-def test_lasting_outage_marks_the_document_failed(
+def test_embedding_error_is_shown_without_reading_the_file_again(
     uploads_dir: Path, embedder: FlakyEmbedder
 ) -> None:
     embedder.failures = 99
     document_id = add_document(uploads_dir)
     assert asyncio.run(run_ingest_job(document_id)) == Status.FAILED
-    assert len(embedder.calls) == 4  # the first run and three retries
+    assert len(embedder.calls) == 1  # the embedder has done its own waiting by now
     document, _ = load(document_id)
     assert document.status == DocumentStatus.FAILED
     assert document.error == "Voyage is down"

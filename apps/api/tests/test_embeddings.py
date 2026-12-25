@@ -7,7 +7,7 @@ import pytest
 
 from app.db.models import EMBEDDING_DIMENSIONS
 from app.embeddings import (
-    MAX_ATTEMPTS,
+    PATIENT_ATTEMPTS,
     EmbeddingError,
     Embeddings,
     InputType,
@@ -152,16 +152,16 @@ def test_network_errors_are_retried() -> None:
 
 
 def test_gives_up_after_the_last_attempt_without_waiting_again() -> None:
-    fake = FakeVoyage(*[httpx2.Response(503)] * MAX_ATTEMPTS)
+    fake = FakeVoyage(*[httpx2.Response(503)] * PATIENT_ATTEMPTS)
     with pytest.raises(EmbeddingError, match="HTTP 503"):
         embed(fake, ["hello"])
-    assert len(fake.requests) == MAX_ATTEMPTS
-    assert len(fake.waits) == MAX_ATTEMPTS - 1
+    assert len(fake.requests) == PATIENT_ATTEMPTS
+    assert len(fake.waits) == PATIENT_ATTEMPTS - 1
     assert max(fake.waits) <= 60
 
 
 def test_rate_limit_that_never_clears_says_so() -> None:
-    fake = FakeVoyage(*[httpx2.Response(429)] * MAX_ATTEMPTS)
+    fake = FakeVoyage(*[httpx2.Response(429)] * PATIENT_ATTEMPTS)
     with pytest.raises(EmbeddingError, match="limit on requests per minute"):
         embed(fake, ["hello"])
 

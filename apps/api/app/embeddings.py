@@ -29,6 +29,9 @@ QUESTION_TIMEOUT = httpx2.Timeout(10, connect=5)
 # 16, 32 and then 60 seconds, about two minutes in all. Other errors won't fix themselves.
 MAX_ATTEMPTS = 7
 MAX_WAIT_SECONDS = 60
+# About ten minutes. An outage can last that long, and giving up on a document throws away
+# the minutes spent reading it and the passages already paid for.
+PATIENT_ATTEMPTS = 15
 # With someone waiting for an answer, it is better to say soon that Voyage is down. A rate
 # limit is still waited for, because it is sure to pass within a minute.
 QUESTION_OUTAGE_ATTEMPTS = 3
@@ -77,7 +80,8 @@ class VoyageEmbedder:
         """`patient` is for work that nobody is watching. `on_wait` is told, in words for the
         user, why it is taking longer."""
         self.model = model
-        self._outage_attempts = MAX_ATTEMPTS if patient else QUESTION_OUTAGE_ATTEMPTS
+        self._attempts = PATIENT_ATTEMPTS if patient else MAX_ATTEMPTS
+        self._outage_attempts = PATIENT_ATTEMPTS if patient else QUESTION_OUTAGE_ATTEMPTS
         self._on_wait = on_wait
         self._batch_tokens = batch_tokens
         self._budget = budget
@@ -159,7 +163,7 @@ class VoyageEmbedder:
         }
         estimate = sum(estimate_tokens(t) for t in texts)
         outages = 0
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, self._attempts + 1):
             busy = False
             try:
                 async with self._budget.spend(self.model, estimate) as charge:
@@ -177,7 +181,7 @@ class VoyageEmbedder:
                 if not busy and response.status_code not in OUTAGES:
                     raise EmbeddingError(problem)
             outages += not busy
-            if attempt == MAX_ATTEMPTS or outages == self._outage_attempts:
+            if attempt == self._attempts or outages == self._outage_attempts:
                 raise EmbeddingError(problem)
             if self._on_wait:
                 self._on_wait(BUSY_NOTICE if busy else OUTAGE_NOTICE)

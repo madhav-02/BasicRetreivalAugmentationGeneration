@@ -24,9 +24,9 @@ logger = logging.getLogger(__name__)
 CHECK_SECONDS = 10
 QUIET_SECONDS = 30  # three missed heartbeats
 
-# However its runs end, a document gets this many more after the first. Without a limit, a
-# file that crashes the worker would do it forever, and nothing else would be indexed.
-MAX_RESTARTS = jobs.INGEST_RETRY.max_attempts or 0
+# Without a limit, a file that crashes the worker would do it forever, and nothing else
+# would be indexed.
+MAX_RESTARTS = 3
 
 GAVE_UP = (
     "Indexing was interrupted too many times. "

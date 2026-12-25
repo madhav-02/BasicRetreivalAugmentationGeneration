@@ -4,7 +4,7 @@ import logging
 from contextlib import AbstractAsyncContextManager
 from uuid import UUID
 
-from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
+from procrastinate import App, JobContext, PsycopgConnector
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.budget import SpendingLimitError
@@ -41,12 +41,6 @@ async def ping() -> str:
     return "pong"
 
 
-# An embedding outage often lasts minutes, longer than the embedder's own retries. So the
-# whole job is tried again after 5, 25 and 125 seconds, then the document is marked failed.
-# (Procrastinate's max_attempts counts the retries, not the first run.)
-INGEST_RETRY = RetryStrategy(max_attempts=3, exponential_wait=5, retry_exceptions={EmbeddingError})
-
-
 # IDs of the jobs this process is working on, which recovery must leave alone.
 running: set[int | None] = set()
 
@@ -56,14 +50,16 @@ def make_embedder() -> AbstractAsyncContextManager[Embedder]:
     return VoyageEmbedder.from_settings()
 
 
-@job_app.task(name="ingest_document", retry=INGEST_RETRY, pass_context=True)
+# Not retried here: that would read the whole file again. The embedder waits out an outage
+# itself, and app/recovery.py starts a job again if a crash stopped it.
+@job_app.task(name="ingest_document", pass_context=True)
 async def ingest(context: JobContext, document_id: str, request_id: str | None = None) -> None:
     """Reads, splits and embeds one uploaded document, then stores its passages. Its logs
     carry the ID of the request that uploaded it."""
     running.add(context.job.id)
     try:
         with request_context(request_id):
-            await _ingest(context, document_id)
+            await _ingest(UUID(document_id))
     finally:
         running.discard(context.job.id)
 
@@ -75,25 +71,20 @@ async def queue_ingest(document_id: UUID) -> None:
     )
 
 
-async def _ingest(context: JobContext, document_id: str) -> None:
+async def _ingest(document_id: UUID) -> None:
     engine = create_async_engine(get_settings().database_url)
     try:
         async with make_embedder() as embedder:
-            await ingest_document(engine, UUID(document_id), embedder)
+            await ingest_document(engine, document_id, embedder)
     except Exception as error:
-        strategy = context.task.retry_strategy if context.task else None
-        retrying = strategy and strategy.get_retry_decision(exception=error, job=context.job)
         logger.warning(
             "Document %s could not be indexed",
             document_id,
-            extra={"fields": {"error": type(error).__name__, "will_retry": bool(retrying)}},
+            extra={"fields": {"error": type(error).__name__}},
         )
-        if not retrying:
-            unexpected = "Indexing failed unexpectedly."
-            reason = (
-                str(error) if isinstance(error, EmbeddingError | SpendingLimitError) else unexpected
-            )
-            await mark_failed(engine, UUID(document_id), reason)
+        explained = isinstance(error, EmbeddingError | SpendingLimitError)
+        reason = str(error) if explained else "Indexing failed unexpectedly."
+        await mark_failed(engine, document_id, reason)
         raise
     finally:
         await engine.dispose()

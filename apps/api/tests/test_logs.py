@@ -44,7 +44,6 @@ def lines(written: StringIO) -> list[dict[str, Any]]:
 def test_one_upload_can_be_followed_into_the_worker(
     uploads_dir: Path, embedder: FlakyEmbedder, written: StringIO
 ) -> None:
-    embedder.failures = 1  # so it is also seen being tried again
     # Closed before the worker starts: they are separate programs, but share one queue here.
     with TestClient(app) as client:
         files = {"file": ("secret plans.md", b"# Zoo\n\nWe keep zebras.")}
@@ -54,9 +53,7 @@ def test_one_upload_can_be_followed_into_the_worker(
 
     async def work() -> None:
         async with job_app.open_async():
-            for _ in range(3):
-                await job_app.run_worker_async(wait=False, install_signal_handlers=False)
-                await asyncio.sleep(0.05)
+            await job_app.run_worker_async(wait=False, install_signal_handlers=False)
 
     asyncio.run(work())
     followed = [e["message"] for e in lines(written) if e.get("request") == request_id]
@@ -64,7 +61,6 @@ def test_one_upload_can_be_followed_into_the_worker(
         f"Document {document_id} is queued for indexing",
         "POST /documents",
         f"Read document {document_id}",
-        f"Document {document_id} could not be indexed",
         f"Document {document_id} is ready",
     ):
         assert expected in followed
