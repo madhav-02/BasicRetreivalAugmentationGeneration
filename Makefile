@@ -1,10 +1,12 @@
 .PHONY: up down db backup restore logs scorecard traps check e2e check-api check-web check-worker
 
+# This computer's time zone, such as Asia/Kolkata, since containers don't know it
+LOCAL_TZ = "$${TZ:-$$(readlink /etc/localtime | sed 's|.*zoneinfo/||')}"
+
 # Build and start everything, and wait until it is healthy
 up:
 	mkdir -p data/uploads data/evals data/backups
-	TZ="$${TZ:-$$(readlink /etc/localtime | sed 's|.*zoneinfo/||')}" \
-		docker compose up --build --detach --wait db api worker web backup
+	TZ=$(LOCAL_TZ) docker compose up --build --detach --wait db api worker web backup
 
 # Stop everything; your data is kept
 down:
@@ -35,7 +37,8 @@ endif
 
 # What the app has been doing. With ID=... only what belongs to that request, document or answer
 logs:
-	@docker compose logs --no-color --no-log-prefix api worker | (cd apps/api && uv run python -m app.logs "$(ID)")
+	@docker compose logs --no-color --no-log-prefix api worker \
+		| docker compose --progress quiet run --rm --no-deps -T -e TZ=$(LOCAL_TZ) api python -m app.logs "$(ID)"
 
 # Checks that instructions hidden in documents aren't obeyed. Takes about half a minute.
 traps:
