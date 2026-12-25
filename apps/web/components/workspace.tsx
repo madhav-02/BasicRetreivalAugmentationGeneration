@@ -7,6 +7,7 @@ import { Chat } from "@/components/chat";
 import { ChatList } from "@/components/chat-list";
 import { Documents } from "@/components/documents";
 import { useDocuments } from "@/components/use-documents";
+import { RecentChats } from "@/components/start";
 import { type Conversation, listConversations } from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
 
@@ -59,6 +60,10 @@ export function Workspace({ children }: { children: ReactNode }) {
     if (!window.matchMedia("(min-width: 48rem)").matches) setChatsOpen(false);
   }
 
+  function showDocuments() {
+    if (view !== "documents") changeAddress({ view: "documents" }, "pushState");
+  }
+
   const saved = useCallback(
     (id: string) => {
       setOpen((current) => ({ ...current, id }));
@@ -75,9 +80,7 @@ export function Workspace({ children }: { children: ReactNode }) {
         chatsOpen={chatsOpen}
         onNewChat={() => show(null)}
         onToggleChats={() => setChatsOpen((shown) => !shown)}
-        onDocuments={() => {
-          if (view !== "documents") changeAddress({ view: "documents" }, "pushState");
-        }}
+        onDocuments={showDocuments}
       >
         {children}
       </Bar>
@@ -106,6 +109,9 @@ export function Workspace({ children }: { children: ReactNode }) {
             chosen={chosen}
             onClearChosen={() => setChosen([])}
             onSaved={saved}
+            documentCount={documents?.length ?? null}
+            onAddDocuments={showDocuments}
+            recent={<RecentChats chats={chats ?? []} onOpen={show} />}
           />
         </main>
         {view === "documents" && (

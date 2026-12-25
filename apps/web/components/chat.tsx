@@ -3,12 +3,14 @@
 import {
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { ExchangeView } from "@/components/exchange";
 import { Icon } from "@/components/icons";
+import { Welcome } from "@/components/start";
 import { ErrorText, iconButton, mutedText } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
 
@@ -20,12 +22,20 @@ export function Chat({
   chosen,
   onClearChosen,
   onSaved,
+  documentCount,
+  onAddDocuments,
+  recent,
 }: {
   openId: string | null;
   /** The documents to ask within. Empty means all of them. */
   chosen: string[];
   onClearChosen: () => void;
   onSaved: (id: string) => void;
+  /** Null while they are loading. */
+  documentCount: number | null;
+  onAddDocuments: () => void;
+  /** Shown below the question box of a new chat. */
+  recent: ReactNode;
 }) {
   const [question, setQuestion] = useState("");
   const { exchanges, loading, loadError, asking, send, stop } = useChat(
@@ -59,15 +69,19 @@ export function Chat({
   const newChat = !loading && !loadError && exchanges.length === 0;
 
   return (
-    <section aria-label="Chat" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+    <section
+      aria-label="Chat"
+      className={`flex min-h-0 min-w-0 flex-1 flex-col ${newChat ? "justify-center overflow-y-auto" : ""}`}
+    >
+      <div className={newChat ? "" : "min-h-0 flex-1 overflow-y-auto"}>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 py-6">
           {loading && <p className="text-sm text-muted">Opening chat…</p>}
           {loadError && <ErrorText>{loadError}</ErrorText>}
           {newChat && (
-            <p className={mutedText}>
-              Answers come only from your documents, with the pages they came from.
-            </p>
+            <Welcome
+              documentCount={documentCount}
+              onAddDocuments={onAddDocuments}
+            />
           )}
           {exchanges.map((exchange) => (
             <ExchangeView key={exchange.key} exchange={exchange} />
@@ -122,6 +136,9 @@ export function Chat({
           )}
         </div>
       </form>
+      {newChat && (
+        <div className="mx-auto w-full max-w-3xl px-5 py-4">{recent}</div>
+      )}
     </section>
   );
 }
