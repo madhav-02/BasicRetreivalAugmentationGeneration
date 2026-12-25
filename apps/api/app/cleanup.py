@@ -5,7 +5,11 @@ import logging
 import time
 from pathlib import Path
 
+from sqlalchemy import delete, func
+from sqlalchemy.ext.asyncio import create_async_engine
+
 from app import jobs
+from app.db.models import AuthToken, LoginSession
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -20,6 +24,7 @@ async def watch() -> None:
     while True:
         try:
             await delete_old_jobs()
+            await delete_expired_logins()
             await asyncio.to_thread(delete_partial_uploads, get_settings().uploads_dir)
         except Exception as error:
             # Nothing depends on this having run, so tomorrow is soon enough.
@@ -32,6 +37,17 @@ async def delete_old_jobs() -> None:
     await jobs.job_app.job_manager.delete_old_jobs(
         nb_hours=KEEP_JOBS_DAYS * 24, include_failed=True, include_cancelled=True
     )
+
+
+async def delete_expired_logins() -> None:
+    """Forgets logins and email links that ran out. They had already stopped working."""
+    engine = create_async_engine(get_settings().database_url)
+    try:
+        async with engine.begin() as connection:
+            for table in (LoginSession, AuthToken):
+                await connection.execute(delete(table).where(table.expires_at < func.now()))
+    finally:
+        await engine.dispose()
 
 
 def delete_partial_uploads(uploads_dir: Path) -> None:

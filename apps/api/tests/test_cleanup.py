@@ -1,11 +1,16 @@
 import asyncio
 import os
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import create_engine, delete, select
+from sqlalchemy.orm import Session
 
 from app import cleanup, jobs
+from app.db.models import AuthToken, LoginSession, User
+from app.settings import get_settings
 from tests.test_recovery import empty_queue, sql
 
 __all__ = ["empty_queue"]  # a fixture, used by name
@@ -48,3 +53,32 @@ def test_only_jobs_that_finished_long_ago_are_deleted() -> None:
             return [names[i] for i in left if i is not None]
 
     assert sorted(asyncio.run(run())) == ["recent", "waiting"]
+
+
+@pytest.mark.usefixtures("database")
+def test_only_expired_logins_and_links_are_deleted() -> None:
+    now = datetime.now(UTC)
+    expired, valid = now - timedelta(hours=1), now + timedelta(hours=1)
+    engine = create_engine(get_settings().database_url)
+    try:
+        with Session(engine) as session:
+            user = User(email="cleanup@example.com", name="Sam")
+            session.add(user)
+            session.flush()
+            for token_hash, expires_at in ((b"a" * 32, expired), (b"b" * 32, valid)):
+                values = {"user_id": user.id, "token_hash": token_hash, "expires_at": expires_at}
+                session.add_all(
+                    [LoginSession(**values), AuthToken(purpose="verify_email", **values)]
+                )
+            session.commit()
+
+        asyncio.run(cleanup.delete_expired_logins())
+
+        with Session(engine) as session:
+            assert session.scalars(select(LoginSession.token_hash)).all() == [b"b" * 32]
+            assert session.scalars(select(AuthToken.token_hash)).all() == [b"b" * 32]
+    finally:
+        with Session(engine) as session:
+            session.execute(delete(User).where(User.email == "cleanup@example.com"))
+            session.commit()
+        engine.dispose()
