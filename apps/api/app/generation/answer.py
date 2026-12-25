@@ -93,8 +93,16 @@ def build_messages(question: str, passages: Sequence[Hit]) -> list[Message]:
 
 def is_not_found(text: str) -> bool:
     """True for the refusal sentence, even with a stray citation or an explanation after it.
-    Further on in an answer, it only says which part of the question is missing."""
-    return MARKER.sub("", text).strip().casefold().startswith(NOT_FOUND.rstrip(".").casefold())
+
+    With something cited after it, the model did find an answer after all. Further on in an
+    answer, the sentence only says which part of the question is missing."""
+    refusal = NOT_FOUND.rstrip(".").casefold()
+    text = text.strip().casefold()
+    if not text.startswith(refusal):
+        return False
+    rest = text.removeprefix(refusal)
+    only_markers = not MARKER.sub("", rest).strip(" .")
+    return only_markers or not MARKER.search(rest)
 
 
 @dataclass(frozen=True)
@@ -138,11 +146,12 @@ async def stream_answer(
             yield AnswerText(tail)
         text = cited.text + (TRUNCATED_NOTE if event.truncated else "")
         found = not is_not_found(text)
+        if not found and MARKER.search(text):
+            text = NOT_FOUND  # a refusal has no sources for a citation to point to
         yield AnswerDone(
             Answer(
                 text=text,
                 found=found,
-                # A refusal shouldn't link to sources, even if the model cited some anyway.
                 citations=cited.citations if found else [],
                 passages=list(passages),
                 invalid_citations=cited.invalid,

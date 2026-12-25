@@ -118,12 +118,21 @@ def test_answer_comes_back_with_its_passages_and_token_counts() -> None:
         NOT_FOUND,
         NOT_FOUND.rstrip("."),
         "  " + NOT_FOUND.upper() + "  ",
-        f"{NOT_FOUND} The passages only mention taxis [1].",
+        f"{NOT_FOUND} The passages only mention taxis.",
+        f"{NOT_FOUND} [1]",
+        f"{NOT_FOUND.rstrip('.')} [1].",
     ],
 )
 def test_refusal_is_recognised(reply: str) -> None:
     answer = ask(ScriptedModel(reply), [TAXIS])
     assert answer.found is False
+    assert "[1]" not in answer.text  # it would point to a source that isn't shown
+
+
+def test_an_answer_after_the_refusal_keeps_its_source() -> None:
+    answer = ask(ScriptedModel(f"{NOT_FOUND} However, taxis are paid up to $45 [1]."), [TAXIS])
+    assert answer.found is True
+    assert answer.citations == [Citation(1, TAXIS)]
 
 
 def test_partial_answer_mentioning_the_refusal_still_counts_as_found() -> None:
