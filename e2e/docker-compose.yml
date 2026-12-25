@@ -9,6 +9,8 @@ x-fakes: &fakes
     VOYAGE_URL: http://providers:9000/v1
     VOYAGE_API_KEY: e2e-not-a-real-key
     OLLAMA_URL: http://providers:9000
+    GOOGLE_CLIENT_ID: e2e-not-a-real-client
+    GOOGLE_CLIENT_SECRET: e2e-not-a-real-secret
     RESEND_API_KEY: "" # so that it can't send any emails
   volumes: !override
     - uploads:/data/uploads

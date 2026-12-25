@@ -6,6 +6,7 @@ Only Voyage and Ollama are replaced (see providers.py), and no emails are sent. 
 nothing but Python and Docker.
 """
 
+import http.client
 import http.cookiejar
 import json
 import secrets
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -93,6 +95,16 @@ def main():
     _, _, page = call("GET", "/?view=documents")
     check(b"Username" in page, "visitors aren't sent to the login page")
     check(call("GET", "/api/documents")[0] == 401, "visitors can list the documents")
+
+    step("the Google button leads to Google")
+    _, _, page = call("GET", "/login")
+    check(b"Continue with Google" in page, "there is no Google button")
+    web = http.client.HTTPConnection(urllib.parse.urlsplit(WEB).netloc)
+    web.request("GET", "/api/auth/google")
+    reply = web.getresponse()
+    there = reply.getheader("location", "")
+    check(there.startswith("https://accounts.google.com/"), f"it leads to {there!r}")
+    check("google-login=" in reply.getheader("set-cookie", ""), "it can't recognise you after")
 
     step("an account can be made, left and entered again")
     account = {"username": "sam", "email": "sam@example.com", "password": secrets.token_urlsafe()}
