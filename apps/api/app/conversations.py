@@ -1,5 +1,6 @@
 """Saves questions and answers, so a conversation can be reopened and continued."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, insert, select, update
@@ -26,11 +27,17 @@ def make_title(question: str) -> str:
 
 
 async def save_question(
-    session: AsyncSession, question: str, conversation_id: UUID | None
+    session: AsyncSession,
+    question: str,
+    conversation_id: UUID | None,
+    document_ids: Sequence[UUID] = (),
 ) -> Message:
-    """Adds a question to a conversation, or starts a new one with it."""
+    """Adds a question to a conversation, or starts a new one with it.
+
+    The conversation remembers `document_ids`, the documents it is limited to.
+    """
     if conversation_id is None:
-        conversation = Conversation(title=make_title(question))
+        conversation = Conversation(title=make_title(question), document_ids=list(document_ids))
         session.add(conversation)
         await session.flush()
         conversation_id = conversation.id
@@ -38,7 +45,7 @@ async def save_question(
         found = await session.scalar(
             update(Conversation)
             .where(Conversation.id == conversation_id)
-            .values(updated_at=func.now())
+            .values(updated_at=func.now(), document_ids=list(document_ids))
             .returning(Conversation.id)
         )
         if found is None:

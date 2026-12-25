@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -62,6 +62,22 @@ def test_a_conversation_survives_a_restart(use: Use) -> None:
     [citation] = message["citations"]
     assert (citation["number"], citation["filename"]) == (1, "handbook.pdf")
     assert (citation["page_start"], citation["text"]) == (2, "Taxis up to $45")
+
+
+def test_a_conversation_remembers_its_documents(
+    client: TestClient,
+    use: Use,
+    library: dict[str, UUID],
+) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Not there."))
+    policy = str(library["policy.pdf"])
+    body = {"question": "Taxis?", "document_ids": [policy, str(uuid4())]}
+    [(_, saved), *_] = parse(client.post("/ask", json=body).text)
+    # The other one doesn't exist, as if it was deleted since.
+    assert read(client, saved["conversation_id"])["document_ids"] == [policy]
+
+    ask(client, "And in all of them?", saved["conversation_id"])
+    assert read(client, saved["conversation_id"])["document_ids"] == []
 
 
 def test_a_follow_up_is_understood_from_the_conversation(client: TestClient, use: Use) -> None:

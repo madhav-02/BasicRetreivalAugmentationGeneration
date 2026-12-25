@@ -290,7 +290,9 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             AsyncSession(request.app.state.engine, expire_on_commit=False) as session,
         ):
             # Saved first, so the question isn't lost if answering it fails or is stopped.
-            message = await save_question(session, body.question, body.conversation_id)
+            message = await save_question(
+                session, body.question, body.conversation_id, body.document_ids or []
+            )
             history = await load_history(session, message)
             await session.commit()
             saved = SavedOut(conversation_id=message.conversation_id, message_id=message.id)

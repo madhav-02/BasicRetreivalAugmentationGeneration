@@ -57,6 +57,7 @@ class Feedback(BaseModel):
 
 
 class ConversationDetail(ConversationOut):
+    document_ids: list[UUID]  # that it is limited to; empty means all
     messages: list[MessageOut]
 
 
@@ -85,10 +86,14 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
         .order_by(MessageCitation.number)
     ):
         citations[citation.message_id].append(CitationOut.model_validate(citation))
+    remaining = set(
+        await session.scalars(select(Document.id).where(Document.id.in_(conversation.document_ids)))
+    )
     return ConversationDetail(
         id=conversation.id,
         title=conversation.title,
         updated_at=conversation.updated_at,
+        document_ids=[i for i in conversation.document_ids if i in remaining],
         messages=[
             MessageOut(
                 id=m.id,
