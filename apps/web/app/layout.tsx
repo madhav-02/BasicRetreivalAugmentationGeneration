@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { APPLY_SAVED_THEME } from "@/lib/theme";
+import { readUser } from "@/lib/user";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Ask your documents",
   description: "Ask questions about your own documents",
 };
+
+async function Profile() {
+  const user = await readUser();
+  return user ? <ProfileMenu name={user.name} email={user.email} /> : null;
+}
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -21,7 +28,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <p className="text-sm font-semibold">Ask your documents</p>
           <div className="flex items-center gap-3">
             <ThemeSwitch />
-            <ProfileMenu />
+            <Suspense>
+              <Profile />
+            </Suspense>
           </div>
         </header>
         {children}

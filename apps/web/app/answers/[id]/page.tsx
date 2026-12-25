@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 import { API_URL } from "@/lib/api";
 import { placeLabel } from "@/lib/ask";
 import { failure, messageOf } from "@/lib/errors";
+import { loginCookie } from "@/lib/login";
 import { AnswerText } from "@/lib/markdown";
 import {
   type Candidate,
@@ -14,17 +16,19 @@ import {
   story,
   type Trace,
 } from "@/lib/trace";
+import { requireLogin } from "@/lib/user";
 
 export const metadata: Metadata = { title: "How this was answered" };
 
 const quiet = "text-sm text-muted";
 
 async function readTrace(id: string): Promise<Trace> {
+  const cookie = loginCookie((await headers()).get("cookie")) ?? "";
   let response: Response;
   try {
     response = await fetch(
       `${API_URL}/conversations/messages/${encodeURIComponent(id)}/trace`,
-      { cache: "no-store", signal: AbortSignal.timeout(10_000) },
+      { headers: { cookie }, cache: "no-store", signal: AbortSignal.timeout(10_000) },
     );
   } catch {
     throw new Error("Can't reach the API");
@@ -149,6 +153,7 @@ function Details({ trace }: { trace: Trace }) {
 }
 
 async function Explanation({ id }: { id: string }) {
+  await requireLogin(`/answers/${encodeURIComponent(id)}`);
   let trace: Trace;
   try {
     trace = await readTrace(id);

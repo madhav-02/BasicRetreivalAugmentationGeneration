@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Workspace } from "@/components/workspace";
 import { checkConnection, type Connection } from "@/lib/health";
+import { requireLogin } from "@/lib/user";
 
 const STATUS: Record<Connection, { label: string; dot: string }> = {
   connected: { label: "Connected", dot: "bg-success" },
@@ -23,6 +24,7 @@ function Status({ label, dot }: { label: string; dot: string }) {
 
 async function ApiStatus() {
   await connection(); // check on every visit, not at build time
+  await requireLogin("/");
   return <Status {...STATUS[await checkConnection()]} />;
 }
 

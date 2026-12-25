@@ -1,0 +1,30 @@
+import "server-only";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { API_URL } from "./api";
+import { loginCookie, loginPath } from "./login";
+
+export type User = { id: string; name: string; email: string };
+
+/** Who is logged in. Null if nobody is, and undefined if the API can't be asked. */
+export const readUser = cache(async (): Promise<User | null | undefined> => {
+  const cookie = loginCookie((await headers()).get("cookie"));
+  if (cookie === null) return null;
+  try {
+    const response = await fetch(`${API_URL}/auth/me`, {
+      headers: { cookie },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.ok) return await response.json();
+    return response.status === 401 ? null : undefined;
+  } catch {
+    return undefined;
+  }
+});
+
+/** Sends you to the login page if your login has ended. */
+export async function requireLogin(page: string): Promise<void> {
+  if ((await readUser()) === null) redirect(loginPath(page));
+}
