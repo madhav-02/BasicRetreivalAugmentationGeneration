@@ -5,7 +5,15 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.models import AuthToken, LoginSession, OAuthAccount, PasswordCredential, User
+from app.db.models import (
+    AuthToken,
+    Conversation,
+    Document,
+    LoginSession,
+    OAuthAccount,
+    PasswordCredential,
+    User,
+)
 
 
 def add_user(session: Session, email: str = "sam@example.com") -> User:
@@ -57,3 +65,24 @@ def test_deleting_a_person_removes_every_way_to_log_in(session: Session) -> None
 
     for table in (PasswordCredential, OAuthAccount, LoginSession, AuthToken):
         assert session.scalar(select(func.count()).select_from(table)) == 0
+
+
+def test_deleting_a_person_deletes_their_conversations(session: Session) -> None:
+    user = add_user(session)
+    conversation = Conversation(user_id=user.id, title="Leave")
+    session.add(conversation)
+    session.flush()
+    conversation_id = conversation.id
+
+    session.execute(delete(User).where(User.id == user.id))
+
+    left = select(Conversation.id).where(Conversation.id == conversation_id)
+    assert session.scalar(left) is None
+
+
+def test_a_person_with_documents_cannot_be_deleted(session: Session) -> None:
+    user = add_user(session)
+    session.add(Document(user_id=user.id, filename="a.pdf", sha256="a" * 64, size_bytes=1))
+    session.flush()
+    with pytest.raises(IntegrityError, match="fk_documents_user_id_users"):
+        session.execute(delete(User).where(User.id == user.id))

@@ -149,6 +149,11 @@ class Document(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    # Empty for what was added before there were logins. Someone who still has documents can't
+    # be deleted, because the app has to delete the files too.
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
     filename: Mapped[str]
     # Fingerprint of the file's contents: the same file uploaded twice is a duplicate.
     sha256: Mapped[str] = mapped_column(unique=True)
@@ -205,6 +210,10 @@ class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    # Empty for what was added before there were logins.
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     title: Mapped[str]
     # The documents it was last limited to. Empty means all. Some may be deleted by now.
     document_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default="{}")
