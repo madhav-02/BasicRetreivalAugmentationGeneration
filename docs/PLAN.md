@@ -148,7 +148,19 @@ The weakest part is citing: some right answers don't cite the passage they rely 
 - **Answering only what was asked: kept.** Most unsupported statements were extras nobody asked for. Of 7 weak answers tried again, 5 were correct with the new prompt and 2 with the old one. That is a small sample.
 - **Passage size: not tried again.** 250 tokens did better than 500 when passages were first made.
 
-The two changes haven't been scored together yet; the final check does that.
+**Final check, 25 December 2026** (the 10 questions set aside, asked once, after tuning):
+
+| Measure | Score | Target |
+|---|---|---|
+| recall@5 | 100% | 90% |
+| Correct answers | 7 of 8 | |
+| Backed by the cited sources | 9 of 10 | |
+| Unanswerable questions refused | 0 of 2 | 90% |
+| Whole answer after | about 4 seconds | |
+
+- **Refusals missed the target.** Both replies said truthfully that the documents don't give the answer, but in other words than the fixed sentence, so the app treated them as answers. The shorter-answer instruction caused this: on 10 unanswerable tuning questions, exact refusals fell from 10 to 8.
+- **Fixed afterwards**, using tuning questions only: the rule is repeated after the passages, and a refusal followed by an explanation is recognised. That gave 9 of 10, with 11 of 11 answerable questions still answered. The final check wasn't repeated, since questions that led to a change are no longer a fair test, so the 90% target isn't confirmed on unseen questions.
+- **The answer marked wrong** left out that lodging always needs a receipt.
 
 ### Phase 3: Better retrieval
 Add keyword search, then reranking, then question rewriting for follow-ups. Add one at a time and keep it only if the scorecard improves.

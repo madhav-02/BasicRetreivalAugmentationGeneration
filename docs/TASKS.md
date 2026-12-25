@@ -61,7 +61,7 @@ Tasks 3.1-3.5 end with a scorecard run. A change that doesn't help is removed.
 - [x] **3.3 Reranking. [$]** Rerank 20 candidates, keep 8, and fall back to the merged order if the reranker fails. *Check:* fallback test passes; score compared.
 - [x] **3.4 Follow-up rewriting. [$]** Turn "what about the second one?" into a full question. *Check:* follow-up questions added to the evals and scored.
 - [x] **3.5 Tuning. [$]** Try chunk size, number of chunks and prompt wording, one at a time. *Check:* best settings recorded with evidence.
-- [ ] **3.6 Final check. [$]** Run the 10 set-aside questions. *Check:* compared with the 90% targets, and any gap explained.
+- [x] **3.6 Final check. [$]** Run the 10 set-aside questions. *Check:* compared with the 90% targets, and any gap explained.
 
 ## Phase 4: Product experience
 
