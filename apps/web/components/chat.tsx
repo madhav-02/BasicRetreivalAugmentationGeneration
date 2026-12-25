@@ -155,7 +155,7 @@ export function Chat({
                 : `${unfinished} documents are still being prepared, so they aren't searched yet.`}
             </p>
           )}
-          <div className="flex flex-col gap-1 rounded-xl border border-line p-2 focus-within:border-accent">
+          <div className="flex flex-col gap-1 rounded-xl border border-line p-2 transition-colors focus-within:border-muted/60">
             <textarea
               aria-label={newChat ? "Your question" : "Ask a follow-up"}
               placeholder={newChat ? "Ask about your documents" : "Ask a follow-up"}
