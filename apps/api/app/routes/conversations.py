@@ -1,20 +1,16 @@
-import logging
 from collections import defaultdict
 from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, select, update
 
+from app.conversations import MAX_TITLE_LENGTH
 from app.db.models import Conversation, Document, Message, MessageCitation
 from app.db.session import SessionDep
-from app.ingestion.storage import document_path
-from app.pages import PageError, PageNotFoundError, draw_page
-from app.settings import get_settings
+from app.routes.documents import page_image
 from app.text import StorableText
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -54,6 +50,18 @@ class MessageOut(BaseModel):
 class Feedback(BaseModel):
     helpful: bool | None  # empty takes it back
     note: StorableText | None = Field(default=None, max_length=2000)
+
+
+class NewTitle(BaseModel):
+    title: StorableText = Field(max_length=MAX_TITLE_LENGTH)
+
+    @field_validator("title")
+    @classmethod
+    def one_line(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Give it a name")
+        return value
 
 
 class ConversationDetail(ConversationOut):
@@ -107,6 +115,22 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
             for m in messages
         ],
     )
+
+
+@router.patch("/{conversation_id}", responses={404: {"description": "No such conversation"}})
+async def rename_conversation(
+    conversation_id: UUID, new: NewTitle, session: SessionDep
+) -> ConversationOut:
+    conversation = await session.scalar(
+        update(Conversation)
+        .where(Conversation.id == conversation_id)
+        .values(title=new.title)
+        .returning(Conversation)
+    )
+    await session.commit()
+    if conversation is None:
+        raise NOT_FOUND
+    return ConversationOut.model_validate(conversation)
 
 
 @router.delete(
@@ -167,14 +191,4 @@ async def show_cited_page(
     await session.commit()  # gives the connection back while the page is drawn
     if row is None:
         raise HTTPException(404, "This source isn't available any more")
-    if row.kind != "pdf":
-        raise HTTPException(404, "This kind of file has no pages")
-    path = document_path(get_settings().uploads_dir, row.sha256, row.kind)
-    try:
-        image = await draw_page(path, page, row.text)
-    except PageNotFoundError:
-        raise HTTPException(404, "There is no such page") from None
-    except PageError as error:
-        logger.warning("Page %d of %s: %s", page, path.name, error)
-        raise HTTPException(500, "This page couldn't be shown") from None
-    return Response(image, media_type="image/png")
+    return await page_image(row.sha256, row.kind, page, row.text)

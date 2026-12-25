@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
-import { ask, type AnswerEvent, type Citation, placeLabel } from "./ask.ts";
+import {
+  type AnswerEvent,
+  answerWithSources,
+  ask,
+  type Citation,
+  placeLabel,
+} from "./ask.ts";
 
 afterEach(() => mock.restoreAll());
 
@@ -12,7 +18,8 @@ async function collect(signal = new AbortController().signal) {
   const events: AnswerEvent[] = [];
   let error: Error | null = null;
   try {
-    for await (const event of ask("Why?", "c1", [], signal)) events.push(event);
+    const options = { conversationId: "c1", documentIds: [], retryOf: "m0", signal };
+    for await (const event of ask("Why?", options)) events.push(event);
   } catch (reason) {
     error = reason as Error;
   }
@@ -39,7 +46,12 @@ test("yields where it was saved, the pieces, then the finished answer", async ()
   ]);
   const [url, init] = fetched.mock.calls[0]?.arguments as unknown as [string, RequestInit];
   assert.equal(url, "/api/ask");
-  assert.equal(init.body, '{"question":"Why?","conversation_id":"c1","document_ids":null}');
+  assert.deepEqual(JSON.parse(init.body as string), {
+    question: "Why?",
+    conversation_id: "c1",
+    retry_of: "m0",
+    document_ids: null,
+  });
 });
 
 test("throws the message of an error event, keeping earlier pieces", async () => {
@@ -96,4 +108,13 @@ test("labels where a passage is", () => {
   assert.equal(pages(null, null), "Travel > Taxis");
   const nowhere = { page_start: null, page_end: null, headings: [] as string[] };
   assert.equal(placeLabel(nowhere as unknown as Citation), null);
+});
+
+test("copies an answer with its sources", () => {
+  const source = { number: 1, filename: "rules.pdf", page_start: 4, page_end: 6 };
+  assert.equal(
+    answerWithSources("Up to $45 [1].", [source as Citation]),
+    "Up to $45 [1].\n\nSources:\n[1] rules.pdf, pages 4–6",
+  );
+  assert.equal(answerWithSources("Hello.", []), "Hello.");
 });

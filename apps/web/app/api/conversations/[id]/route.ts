@@ -8,4 +8,4 @@ async function forward(request: Request, { params }: Context) {
   return forwardToApi(request, `/conversations/${id}`);
 }
 
-export { forward as DELETE, forward as GET };
+export { forward as DELETE, forward as GET, forward as PATCH };

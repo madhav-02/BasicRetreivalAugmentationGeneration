@@ -70,6 +70,7 @@ EXPLAINED = (EmbeddingError, SpendingLimitError, ModelError)
 class Question(BaseModel):
     question: StorableText = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     conversation_id: UUID | None = None  # leave out to start a new one
+    retry_of: UUID | None = None  # an unanswered question that this one replaces
     # Leave out to search every document.
     document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=1000)
 
@@ -291,7 +292,11 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
         ):
             # Saved first, so the question isn't lost if answering it fails or is stopped.
             message = await save_question(
-                session, body.question, body.conversation_id, body.document_ids or []
+                session,
+                body.question,
+                body.conversation_id,
+                body.document_ids or [],
+                retry_of=body.retry_of,
             )
             history = await load_history(session, message)
             await session.commit()

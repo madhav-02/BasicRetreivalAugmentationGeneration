@@ -31,17 +31,24 @@ export type AnswerEvent =
   /** The finished answer. Its text replaces the pieces shown so far. */
   | { type: "done"; answer: Answer };
 
+export type AskOptions = {
+  /** Null starts a new conversation. */
+  conversationId: string | null;
+  /** The documents to search. Empty means all of them. */
+  documentIds: string[];
+  /** An unanswered question that this one replaces. */
+  retryOf: string | null;
+  signal: AbortSignal;
+};
+
 /**
  * Yields where the question was saved, the pieces of the answer, then the finished answer.
- * Leave `conversationId` null to start a new conversation, and `documentIds` empty to
- * search every document. Throws an Error with a
- * message for the user if anything goes wrong, or an AbortError if `signal` stops it.
+ * Throws an Error with a message for the user if anything goes wrong, or an AbortError if
+ * `signal` stops it.
  */
 export async function* ask(
   question: string,
-  conversationId: string | null,
-  documentIds: string[],
-  signal: AbortSignal,
+  { conversationId, documentIds, retryOf, signal }: AskOptions,
 ): AsyncGenerator<AnswerEvent> {
   let response: Response;
   try {
@@ -51,6 +58,7 @@ export async function* ask(
       body: JSON.stringify({
         question,
         conversation_id: conversationId,
+        retry_of: retryOf,
         document_ids: documentIds.length > 0 ? documentIds : null,
       }),
       signal,
@@ -109,4 +117,16 @@ export function placeLabel({
   return page_end === null || page_end === page_start
     ? `page ${page_start}`
     : `pages ${page_start}–${page_end}`;
+}
+
+/** A source as it is shown under an answer: "[1] handbook.pdf, page 4". */
+export function sourceName(citation: Citation): string {
+  const place = placeLabel(citation);
+  return `[${citation.number}] ${citation.filename}${place === null ? "" : `, ${place}`}`;
+}
+
+/** An answer to paste somewhere else, with its sources below it. */
+export function answerWithSources(text: string, citations: Citation[]): string {
+  if (citations.length === 0) return text;
+  return `${text}\n\nSources:\n${citations.map(sourceName).join("\n")}`;
 }

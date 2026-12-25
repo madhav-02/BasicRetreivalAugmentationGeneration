@@ -196,6 +196,7 @@ def test_documents_are_listed_newest_first_with_status(
     assert set(listed[0]) == {
         "id",
         "filename",
+        "kind",
         "size_bytes",
         "status",
         "error",

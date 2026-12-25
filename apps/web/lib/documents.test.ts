@@ -5,6 +5,7 @@ import { type Document, type DocumentStatus, filesAhead } from "./documents.ts";
 const made = (id: string, status: DocumentStatus, minute: number): Document => ({
   id,
   filename: `${id}.pdf`,
+  kind: "pdf",
   size_bytes: 1,
   status,
   error: null,

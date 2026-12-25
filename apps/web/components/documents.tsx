@@ -1,7 +1,9 @@
 "use client";
 
 import { type DragEvent, useState } from "react";
+import { DocumentPanel } from "@/components/document-panel";
 import { Icon } from "@/components/icons";
+import { useSidePanel } from "@/components/side-panel";
 import {
   dangerText,
   ErrorText,
@@ -117,12 +119,14 @@ function Status({ document, ahead }: { document: Document; ahead: number }) {
 function DocumentRow({
   document,
   ahead,
+  onOpen,
   onDelete,
   onChanged,
 }: {
   document: Document;
   /** How many files are read before this one. */
   ahead: number;
+  onOpen: () => void;
   onDelete: () => void;
   onChanged: () => void;
 }) {
@@ -147,9 +151,14 @@ function DocumentRow({
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
       <Icon name="file" />
       <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate font-medium" title={document.filename}>
+        <button
+          type="button"
+          onClick={onOpen}
+          title={document.filename}
+          className="block max-w-full truncate text-left font-medium underline-offset-2 hover:underline"
+        >
           {document.filename}
-        </p>
+        </button>
         <p className={`text-sm ${mutedText}`}>
           {formatSize(document.size_bytes)}
           {pages !== null && ` · ${pages} ${pages === 1 ? "page" : "pages"}`}
@@ -183,7 +192,7 @@ function DocumentRow({
   );
 }
 
-/** Everything about your files: adding, following along and deleting. */
+/** Everything about your files: adding, following along, reading and deleting. */
 export function Documents({
   documents,
   error,
@@ -202,58 +211,76 @@ export function Documents({
   onChanged: () => void;
 }) {
   const [filter, setFilter] = useState("");
+  const panel = useSidePanel<string>();
+  // Not one that was deleted meanwhile.
+  const opened = documents?.find((d) => d.id === panel.shown);
   const wanted = filter.trim().toLowerCase();
   const shown = documents?.filter((d) => d.filename.toLowerCase().includes(wanted));
 
   return (
-    <section aria-labelledby="documents" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="documents" className="text-xl font-semibold">
-          Documents
-        </h2>
-        <input
-          type="search"
-          aria-label="Search by name"
-          placeholder="Search by name"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          className="rounded-md border border-line bg-transparent px-3 py-1.5 text-sm"
-        />
+    <>
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        <section aria-labelledby="documents" className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="documents" className="text-xl font-semibold">
+              Documents
+            </h2>
+            <input
+              type="search"
+              aria-label="Search by name"
+              placeholder="Search by name"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              className="rounded-md border border-line bg-transparent px-3 py-1.5 text-sm"
+            />
+          </div>
+          <DropZone onFiles={onFiles} />
+          {error && <ErrorText>{error}. Trying again…</ErrorText>}
+          {uploads.length > 0 && (
+            <ul aria-label="Uploads" className="divide-y divide-line">
+              {uploads.map((upload) => (
+                <UploadRow
+                  key={upload.key}
+                  upload={upload}
+                  onDismiss={() => onDismiss(upload.key)}
+                />
+              ))}
+            </ul>
+          )}
+          {documents === null || shown === undefined ? (
+            !error && <p className={`text-sm ${mutedText}`}>Loading…</p>
+          ) : shown.length === 0 ? (
+            <p className={`text-sm ${mutedText}`}>
+              {documents.length === 0
+                ? "No documents yet."
+                : "No document has that in its name."}
+            </p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {shown.map((document) => (
+                <DocumentRow
+                  key={document.id}
+                  document={document}
+                  ahead={filesAhead(document, documents)}
+                  onOpen={() => panel.open(document.id)}
+                  onDelete={() => {
+                    if (document.id === panel.shown) panel.close();
+                    onDelete(document);
+                  }}
+                  onChanged={onChanged}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-      <DropZone onFiles={onFiles} />
-      {error && <ErrorText>{error}. Trying again…</ErrorText>}
-      {uploads.length > 0 && (
-        <ul aria-label="Uploads" className="divide-y divide-line">
-          {uploads.map((upload) => (
-            <UploadRow
-              key={upload.key}
-              upload={upload}
-              onDismiss={() => onDismiss(upload.key)}
-            />
-          ))}
-        </ul>
+      {opened !== undefined && (
+        <DocumentPanel
+          document={opened}
+          closing={panel.closing}
+          onClose={panel.close}
+        />
       )}
-      {documents === null || shown === undefined ? (
-        !error && <p className={`text-sm ${mutedText}`}>Loading…</p>
-      ) : shown.length === 0 ? (
-        <p className={`text-sm ${mutedText}`}>
-          {documents.length === 0
-            ? "No documents yet."
-            : "No document has that in its name."}
-        </p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {shown.map((document) => (
-            <DocumentRow
-              key={document.id}
-              document={document}
-              ahead={filesAhead(document, documents)}
-              onDelete={() => onDelete(document)}
-              onChanged={onChanged}
-            />
-          ))}
-        </ul>
-      )}
-    </section>
+    </>
   );
 }

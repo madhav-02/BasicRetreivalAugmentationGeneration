@@ -140,6 +140,7 @@ export function Workspace({ children }: { children: ReactNode }) {
             error={error}
             openId={view === "chat" ? open.id : null}
             onOpen={show}
+            onRenamed={refresh}
             onDeleted={(id) => {
               if (id === open.id) show(null);
               refresh();
@@ -164,18 +165,16 @@ export function Workspace({ children }: { children: ReactNode }) {
           />
         </main>
         {view === "documents" && (
-          <main className="min-w-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl px-5 py-6">
-              <Documents
-                documents={documents}
-                error={documentsError}
-                uploads={uploads.uploads}
-                onFiles={uploads.add}
-                onDismiss={uploads.dismiss}
-                onDelete={deletions.remove}
-                onChanged={reload}
-              />
-            </div>
+          <main className="flex min-w-0 flex-1 overflow-hidden">
+            <Documents
+              documents={documents}
+              error={documentsError}
+              uploads={uploads.uploads}
+              onFiles={uploads.add}
+              onDismiss={uploads.dismiss}
+              onDelete={deletions.remove}
+              onChanged={reload}
+            />
           </main>
         )}
         <UndoList

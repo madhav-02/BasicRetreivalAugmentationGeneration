@@ -92,6 +92,11 @@ def test_a_source_opens_at_its_page(
     file_url = f"/documents/{citation['document_id']}/file"
     assert client.get(file_url).content == pdf.read_bytes()
 
+    plain = client.get(f"/documents/{citation['document_id']}/pages/2")
+    assert (plain.status_code, plain.headers["content-type"]) == (200, "image/png")
+    assert yellow_pixels(plain.content) == 0
+    assert client.get(f"/documents/{citation['document_id']}/pages/9").status_code == 404
+
     engine = create_engine(get_settings().database_url)
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM documents"))

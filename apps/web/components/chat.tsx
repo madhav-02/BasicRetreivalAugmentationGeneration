@@ -4,18 +4,17 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
   useState,
 } from "react";
 import { DocumentPicker } from "@/components/document-picker";
 import { ExchangeView } from "@/components/exchange";
 import { Icon } from "@/components/icons";
-import { type OpenSource, SLIDE_MS, SourcePanel } from "@/components/source";
+import { useSidePanel } from "@/components/side-panel";
+import { type OpenSource, SourcePanel } from "@/components/source";
 import { Welcome } from "@/components/start";
 import { ErrorText, iconButton, outlineButton } from "@/components/ui";
 import { useChat } from "@/components/use-chat";
+import { useFollow } from "@/components/use-follow";
 import { type Document, isIndexing } from "@/lib/documents";
 
 const MAX_QUESTION_LENGTH = 2000; // the API's limit
@@ -47,34 +46,13 @@ export function Chat({
     send,
     stop,
   } = useChat(openId, onSaved);
-  const [source, setSource] = useState<OpenSource | null>(null);
-  const [closingSource, setClosingSource] = useState(false);
-  const end = useRef<HTMLDivElement | null>(null);
-
-  // Show the newest question when a chat is opened, and when one is asked.
-  useEffect(() => {
-    if (exchanges.length > 0) end.current?.scrollIntoView({ block: "nearest" });
-  }, [exchanges.length]);
+  const source = useSidePanel<OpenSource>();
+  const { scroller, onScroll, follow } = useFollow();
 
   // Without the ones deleted since.
   const chosen = remembered.filter(
     (id) => documents === null || documents.some((d) => d.id === id),
   );
-
-  const openSource = useCallback((opened: OpenSource) => {
-    setSource(opened);
-    setClosingSource(false);
-  }, []);
-
-  // The panel stays until it has slid out, unless another source is opened meanwhile.
-  useEffect(() => {
-    if (!closingSource) return;
-    const timer = setTimeout(() => {
-      setSource(null);
-      setClosingSource(false);
-    }, SLIDE_MS);
-    return () => clearTimeout(timer);
-  }, [closingSource]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -82,6 +60,7 @@ export function Chat({
     if (asked === "" || asking || loading) return;
 
     setQuestion("");
+    follow();
     send(asked, chosen);
   }
 
@@ -103,7 +82,11 @@ export function Chat({
         aria-label="Chat"
         className={`flex min-h-0 min-w-0 flex-1 flex-col ${newChat ? "justify-center overflow-y-auto" : ""}`}
       >
-        <div className={newChat ? "" : "min-h-0 flex-1 overflow-y-auto"}>
+        <div
+          ref={scroller}
+          onScroll={onScroll}
+          className={newChat ? "" : "min-h-0 flex-1 overflow-y-auto"}
+        >
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 py-6">
             {loading && <p className="text-sm text-muted">Opening chat…</p>}
             {loadError && <ErrorText>{loadError}</ErrorText>}
@@ -117,9 +100,23 @@ export function Chat({
               <ExchangeView
                 key={exchange.key}
                 exchange={exchange}
-                onOpenSource={openSource}
+                onOpenSource={source.open}
               />
             ))}
+            {last?.state === "unfinished" && (
+              <div className="-mt-6 text-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    follow();
+                    send(last.question, chosen, last);
+                  }}
+                  className={outlineButton}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
             {last?.state === "done" && last.found === false && (
               <div className="-mt-6 flex flex-wrap gap-2 text-sm">
                 {chosen.length > 0 && (
@@ -128,6 +125,7 @@ export function Chat({
                     disabled={asking}
                     onClick={() => {
                       setChosen([]);
+                      follow();
                       send(last.question, []);
                     }}
                     className={outlineButton}
@@ -144,7 +142,6 @@ export function Chat({
                 </button>
               </div>
             )}
-            <div ref={end} />
           </div>
         </div>
         <form
@@ -203,11 +200,11 @@ export function Chat({
           <div className="mx-auto w-full max-w-3xl px-5 py-4">{recent}</div>
         )}
       </section>
-      {source !== null && (
+      {source.shown !== null && (
         <SourcePanel
-          source={source}
-          closing={closingSource}
-          onClose={() => setClosingSource(true)}
+          source={source.shown}
+          closing={source.closing}
+          onClose={source.close}
         />
       )}
     </>

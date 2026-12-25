@@ -1,15 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
+import { Icon } from "@/components/icons";
 import { dangerText, ErrorText, smallButton } from "@/components/ui";
-import { type Conversation, deleteConversation } from "@/lib/conversations";
+import {
+  type Conversation,
+  deleteConversation,
+  renameConversation,
+} from "@/lib/conversations";
 import { messageOf } from "@/lib/errors";
+
+const MAX_TITLE_LENGTH = 80; // the API's limit
 
 export function ChatList({
   chats,
   error,
   openId,
   onOpen,
+  onRenamed,
   onDeleted,
 }: {
   chats: Conversation[] | null;
@@ -17,23 +25,25 @@ export function ChatList({
   /** The chat on screen, if any. */
   openId: string | null;
   onOpen: (id: string) => void;
+  /** Settles once the list has the new name. */
+  onRenamed: () => Promise<void>;
   onDeleted: (id: string) => void;
 }) {
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [changeError, setChangeError] = useState<string | null>(null);
 
-  async function remove(id: string) {
-    setConfirming(null);
-    setDeleteError(null);
+  /** Whether it worked. If not, the reason is shown. */
+  async function attempt(change: () => Promise<void>): Promise<boolean> {
+    setChangeError(null);
     try {
-      await deleteConversation(id);
-      onDeleted(id);
+      await change();
+      return true;
     } catch (reason) {
-      setDeleteError(messageOf(reason));
+      setChangeError(messageOf(reason));
+      return false;
     }
   }
 
-  const problem = deleteError ?? error;
+  const problem = changeError ?? error;
   return (
     <nav aria-labelledby="chats" className="flex flex-col gap-3">
       <h2 id="chats" className="font-semibold">
@@ -51,50 +61,175 @@ export function ChatList({
       ) : (
         <ul className="flex flex-col gap-1">
           {chats.map(({ id, title }) => (
-            <li
+            <ChatRow
               key={id}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 ${id === openId ? "bg-line" : "hover:bg-line/50"}`}
-            >
-              <button
-                type="button"
-                onClick={() => onOpen(id)}
-                aria-current={id === openId ? "page" : undefined}
-                title={title}
-                className="min-w-0 flex-1 truncate text-left text-sm"
-              >
-                {title}
-              </button>
-              {confirming === id ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => remove(id)}
-                    className={`${smallButton} ${dangerText}`}
-                  >
-                    Delete
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(null)}
-                    className={smallButton}
-                  >
-                    Keep
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirming(id)}
-                  aria-label={`Delete “${title}”`}
-                  className={smallButton}
-                >
-                  ×
-                </button>
-              )}
-            </li>
+              title={title}
+              current={id === openId}
+              onOpen={() => onOpen(id)}
+              onRename={(wanted) =>
+                attempt(async () => {
+                  await renameConversation(id, wanted);
+                  await onRenamed();
+                })
+              }
+              onDelete={() =>
+                attempt(async () => {
+                  await deleteConversation(id);
+                  onDeleted(id);
+                })
+              }
+            />
           ))}
         </ul>
       )}
     </nav>
+  );
+}
+
+function ChatRow({
+  title,
+  current,
+  onOpen,
+  onRename,
+  onDelete,
+}: {
+  title: string;
+  current: boolean;
+  onOpen: () => void;
+  /** Whether it was renamed. */
+  onRename: (title: string) => Promise<boolean>;
+  onDelete: () => void;
+}) {
+  const [mode, setMode] = useState<"shown" | "renaming" | "confirming">("shown");
+
+  if (mode === "renaming") {
+    return (
+      <li>
+        <RenameForm
+          title={title}
+          onRename={onRename}
+          onClose={() => setMode("shown")}
+        />
+      </li>
+    );
+  }
+  return (
+    <li
+      className={`flex items-center gap-1 rounded-md px-2 py-1 ${current ? "bg-line" : "hover:bg-line/50"}`}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-current={current ? "page" : undefined}
+        title={title}
+        className="min-w-0 flex-1 truncate text-left text-sm"
+      >
+        {title}
+      </button>
+      {mode === "confirming" ? (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("shown");
+              onDelete();
+            }}
+            className={`${smallButton} ${dangerText}`}
+          >
+            Delete
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("shown")}
+            className={smallButton}
+          >
+            Keep
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setMode("renaming")}
+            aria-label={`Rename “${title}”`}
+            title="Rename"
+            className={smallButton}
+          >
+            <Icon name="pencil" size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("confirming")}
+            aria-label={`Delete “${title}”`}
+            title="Delete"
+            className={smallButton}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </>
+      )}
+    </li>
+  );
+}
+
+/** Enter saves the new name, and Escape keeps the old one. */
+function RenameForm({
+  title,
+  onRename,
+  onClose,
+}: {
+  title: string;
+  onRename: (title: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(title);
+  const [saving, setSaving] = useState(false);
+  const wanted = name.trim();
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (wanted === "" || saving) return;
+    if (wanted !== title) {
+      setSaving(true);
+      const renamed = await onRename(wanted);
+      setSaving(false);
+      if (!renamed) return;
+    }
+    onClose();
+  }
+
+  return (
+    <form onSubmit={save} className="flex items-center gap-1">
+      <input
+        autoFocus
+        aria-label="Name of this chat"
+        maxLength={MAX_TITLE_LENGTH}
+        value={name}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) onClose();
+        }}
+        className="min-w-0 flex-1 rounded-md border border-line bg-background px-2 py-1 text-sm"
+      />
+      <button
+        type="submit"
+        aria-label="Save name"
+        title="Save"
+        disabled={wanted === "" || saving}
+        className={smallButton}
+      >
+        <Icon name="check" size={14} />
+      </button>
+      <button
+        type="button"
+        aria-label="Keep the old name"
+        title="Cancel"
+        onClick={onClose}
+        className={smallButton}
+      >
+        <Icon name="close" size={14} />
+      </button>
+    </form>
   );
 }

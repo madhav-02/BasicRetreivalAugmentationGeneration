@@ -108,6 +108,43 @@ def test_a_failed_answer_keeps_the_question_but_is_not_history(
     assert REWRITER.received == []
 
 
+def test_trying_again_replaces_only_an_unanswered_question(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), BrokenMidway(ModelError("Lost the connection")))
+    failed = ask(client, "Taxis?")
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+
+    def try_again(message_id: str) -> str:
+        body = {
+            "question": "Taxis?",
+            "conversation_id": failed["conversation_id"],
+            "retry_of": message_id,
+        }
+        [(_, saved), *_] = parse(client.post("/ask", json=body).text)
+        new_id: str = saved["message_id"]
+        return new_id
+
+    def shown() -> list[str]:
+        return [m["id"] for m in read(client, failed["conversation_id"])["messages"]]
+
+    answered = try_again(failed["message_id"])
+    assert shown() == [answered]
+    second = try_again(answered)
+    assert shown() == [answered, second]  # an answer is never replaced
+
+
+def test_renaming_keeps_the_order(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Yes [1]."))
+    first, second = (ask(client, q)["conversation_id"] for q in ("First?", "Second?"))
+    renamed = client.patch(f"/conversations/{first}", json={"title": " Taxi\n rules "})
+    assert (renamed.status_code, renamed.json()["title"]) == (200, "Taxi rules")
+    listed = client.get("/conversations").json()
+    assert [(c["id"], c["title"]) for c in listed] == [(second, "Second?"), (first, "Taxi rules")]
+
+    for bad in ("  ", "x" * (MAX_TITLE_LENGTH + 1)):
+        assert client.patch(f"/conversations/{first}", json={"title": bad}).status_code == 422
+    assert client.patch(f"/conversations/{uuid4()}", json={"title": "Hi"}).status_code == 404
+
+
 def test_the_last_used_conversation_is_listed_first(client: TestClient, use: Use) -> None:
     use(QuestionEmbedder(EXPENSES), ScriptedModel("Yes [1]."))
     first = ask(client, "First?")["conversation_id"]

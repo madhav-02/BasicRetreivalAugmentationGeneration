@@ -1,4 +1,4 @@
-/** Reading and deleting saved conversations, through this app's own server. */
+/** Reading, renaming and deleting saved conversations, through this app's own server. */
 
 import type { Citation } from "./ask.ts";
 import { failure } from "./errors.ts";
@@ -17,10 +17,21 @@ export type Message = {
   feedback_note: string | null;
 };
 
-async function request(path: string, method: string, fallback: string) {
+async function request(
+  path: string,
+  method: string,
+  fallback: string,
+  body?: object,
+) {
   let response: Response;
   try {
-    response = await fetch(`/api/conversations${path}`, { method });
+    response = await fetch(`/api/conversations${path}`, {
+      method,
+      ...(body && {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    });
   } catch {
     throw new Error("Can't reach the app");
   }
@@ -45,6 +56,14 @@ export async function readConversation(
   const path = `/${encodeURIComponent(id)}`;
   const response = await request(path, "GET", "Couldn't open this chat");
   return response.json();
+}
+
+export async function renameConversation(
+  id: string,
+  title: string,
+): Promise<void> {
+  const path = `/${encodeURIComponent(id)}`;
+  await request(path, "PATCH", "Couldn't rename this chat", { title });
 }
 
 export async function deleteConversation(id: string): Promise<void> {

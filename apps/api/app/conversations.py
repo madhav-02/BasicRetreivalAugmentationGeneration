@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Conversation, Document, Message, MessageCitation
@@ -31,10 +31,12 @@ async def save_question(
     question: str,
     conversation_id: UUID | None,
     document_ids: Sequence[UUID] = (),
+    retry_of: UUID | None = None,
 ) -> Message:
     """Adds a question to a conversation, or starts a new one with it.
 
-    The conversation remembers `document_ids`, the documents it is limited to.
+    The conversation remembers `document_ids`, the documents it is limited to. The question
+    takes the place of `retry_of`, unless that was answered after all.
     """
     if conversation_id is None:
         conversation = Conversation(title=make_title(question), document_ids=list(document_ids))
@@ -50,6 +52,14 @@ async def save_question(
         )
         if found is None:
             raise ConversationNotFoundError
+    if retry_of is not None:
+        await session.execute(
+            delete(Message).where(
+                Message.id == retry_of,
+                Message.conversation_id == conversation_id,
+                Message.answer.is_(None),
+            )
+        )
     message = Message(conversation_id=conversation_id, question=question)
     session.add(message)
     await session.flush()

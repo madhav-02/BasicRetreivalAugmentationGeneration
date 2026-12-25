@@ -33,6 +33,7 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const conversation = useRef(openId);
+  const asked = useRef(0); // so every new exchange gets its own key
   const request = useRef<AbortController | null>(null);
 
   // Leaving this conversation stops the answer.
@@ -73,11 +74,18 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
     };
   }, []);
 
-  /** Asks within `documentIds`, or in every document if that is empty. */
-  async function send(asked: string, documentIds: string[]) {
+  /**
+   * Asks within `documentIds`, or in every document if that is empty. The question takes the
+   * place of `retried`, one that wasn't answered.
+   */
+  async function send(
+    question: string,
+    documentIds: string[],
+    retried?: Exchange,
+  ) {
     const controller = new AbortController();
     request.current = controller;
-    const key = `new-${exchanges.length}`;
+    const key = `new-${asked.current++}`;
     const update = (change: (current: Exchange) => Partial<Exchange>) =>
       setExchanges((all) =>
         all.map((e) => (e.key === key ? { ...e, ...change(e) } : e)),
@@ -85,11 +93,12 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
 
     setAsking(true);
     setExchanges((all) => [
-      ...all,
+      ...all.filter((e) => e !== retried),
       {
         key,
-        messageId: null,
-        question: asked,
+        // Until it is saved, it is still the one it replaces, in case this fails as well.
+        messageId: retried?.messageId ?? null,
+        question,
         text: "",
         found: null,
         citations: [],
@@ -101,12 +110,12 @@ export function useChat(openId: string | null, onSaved: (id: string) => void) {
       },
     ]);
     try {
-      const parts = ask(
-        asked,
-        conversation.current,
+      const parts = ask(question, {
+        conversationId: conversation.current,
         documentIds,
-        controller.signal,
-      );
+        retryOf: retried?.messageId ?? null,
+        signal: controller.signal,
+      });
       for await (const part of parts) {
         if (part.type === "saved") {
           conversation.current = part.conversationId;

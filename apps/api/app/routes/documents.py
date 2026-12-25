@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from starlette.datastructures import UploadFile
-from starlette.responses import FileResponse
+from starlette.responses import FileResponse, Response
 
 from app.db.models import Document, DocumentStatus, MessageCitation
 from app.db.session import SessionDep
@@ -21,6 +21,7 @@ from app.ingestion.storage import (
     save_file,
 )
 from app.jobs import queue_ingest
+from app.pages import PageError, PageNotFoundError, draw_page
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ class DocumentOut(BaseModel):
 
     id: UUID
     filename: str
+    kind: str  # pdf, docx, md or txt
     size_bytes: int
     status: DocumentStatus
     error: str | None
@@ -239,6 +241,38 @@ async def delete_document(document_id: UUID, session: SessionDep) -> None:
     if deleted is None:
         raise NOT_FOUND
     await _delete_file(deleted.sha256, deleted.kind)
+
+
+async def page_image(sha256: str, kind: str, page: int, passage: str = "") -> Response:
+    """A page of an uploaded file as an image, with `passage` highlighted where it is on it."""
+    if kind != "pdf":
+        raise HTTPException(404, "This kind of file has no pages")
+    path = document_path(get_settings().uploads_dir, sha256, kind)
+    try:
+        image = await draw_page(path, page, passage)
+    except PageNotFoundError:
+        raise HTTPException(404, "There is no such page") from None
+    except PageError as error:
+        logger.warning("Page %d of %s: %s", page, path.name, error)
+        raise HTTPException(500, "This page couldn't be shown") from None
+    return Response(image, media_type="image/png")
+
+
+@router.get(
+    "/{document_id}/pages/{page}",
+    response_class=Response,
+    responses={
+        200: {"content": {"image/png": {}}, "description": "The page as an image"},
+        404: {"description": "No such document or page"},
+    },
+)
+async def show_page(document_id: UUID, page: int, session: SessionDep) -> Response:
+    document = await session.get(Document, document_id)
+    if document is None:
+        raise NOT_FOUND
+    sha256, kind = document.sha256, document.kind
+    await session.commit()  # gives the connection back while the page is drawn
+    return await page_image(sha256, kind, page)
 
 
 @router.get(

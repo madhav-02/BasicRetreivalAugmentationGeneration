@@ -4,6 +4,7 @@ import Link from "next/link";
 import { memo, useCallback, useMemo } from "react";
 import { Feedback } from "@/components/feedback";
 import { CitationMark } from "@/components/citation-mark";
+import { CopyAnswer } from "@/components/copy-answer";
 import { type OpenSource, SourceChip } from "@/components/source";
 import { ErrorText, mutedText } from "@/components/ui";
 import type { Exchange } from "@/components/use-chat";
@@ -81,6 +82,9 @@ export const ExchangeView = memo(function ExchangeView({
       </div>
       {state !== "writing" && exchange.messageId !== null && (
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2 text-sm">
+          {state === "done" && exchange.found !== false && (
+            <CopyAnswer text={text} citations={citations} />
+          )}
           {state === "done" && (
             <Feedback
               messageId={exchange.messageId}

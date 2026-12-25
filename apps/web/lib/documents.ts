@@ -7,6 +7,7 @@ export type DocumentStatus = "queued" | "processing" | "ready" | "failed";
 export type Document = {
   id: string;
   filename: string;
+  kind: "pdf" | "docx" | "md" | "txt";
   size_bytes: number;
   status: DocumentStatus;
   error: string | null;
@@ -32,6 +33,18 @@ async function request(
 export async function listDocuments(): Promise<Document[]> {
   const response = await request({}, "Couldn't load your documents");
   return response.json();
+}
+
+/** The original file. Browsers show it, except a Word file, which they download. */
+export function fileUrl(id: string): string {
+  return `/api/documents/${encodeURIComponent(id)}/file`;
+}
+
+/** What a text or Markdown file says. */
+export async function readText(id: string, signal: AbortSignal): Promise<string> {
+  const path = `/${encodeURIComponent(id)}/file`;
+  const response = await request({ signal }, "Couldn't open this document", path);
+  return response.text();
 }
 
 export async function uploadDocument(file: File): Promise<void> {
