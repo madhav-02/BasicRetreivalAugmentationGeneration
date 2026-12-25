@@ -8,6 +8,10 @@ from pathlib import Path
 os.environ["POSTGRES_DB"] = "rag_test"
 # Not yours, so no test can depend on it or spend anything. GitHub has none either.
 os.environ["VOYAGE_API_KEY"] = "not-a-real-key"
+# Nor can any test send an email.
+os.environ["RESEND_API_KEY"] = "not-a-real-key"
+os.environ["SMTP_HOST"] = "127.0.0.1"
+os.environ["SMTP_PORT"] = "9"
 # The test client sends requests to "testserver".
 os.environ["ALLOWED_HOSTS"] = '["127.0.0.1", "localhost", "[::1]", "api", "testserver"]'
 

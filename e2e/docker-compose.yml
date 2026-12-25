@@ -9,6 +9,7 @@ x-fakes: &fakes
     VOYAGE_URL: http://providers:9000/v1
     VOYAGE_API_KEY: e2e-not-a-real-key
     OLLAMA_URL: http://providers:9000
+    RESEND_API_KEY: "" # so that it can't send any emails
   volumes: !override
     - uploads:/data/uploads
 

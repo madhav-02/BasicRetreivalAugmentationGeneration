@@ -51,6 +51,15 @@ class Settings(BaseSettings):
     # Off by default because some browsers refuse such cookies from plain http://localhost.
     cookie_secure: bool = False
 
+    # Where people open the app, for the links in emails.
+    app_url: str = "http://localhost:3000"
+    # Sends the emails (see app/emails.py). The rest of the app runs without a key.
+    resend_api_key: SecretStr | None = None
+    email_from: str = "onboarding@resend.dev"
+    smtp_host: str = "smtp.resend.com"
+    smtp_port: int = 465
+    smtp_username: str = "resend"
+
     # Writes the answers: a model run on this computer by the Ollama app.
     ollama_url: str = "http://127.0.0.1:11434"
     answer_model: str = "qwen3.5:4b"
