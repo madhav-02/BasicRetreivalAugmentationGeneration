@@ -1,5 +1,7 @@
+import hashlib
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 # Set before anything reads settings, so tests never touch the real database.
@@ -13,9 +15,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, delete, insert, text
 from sqlalchemy.orm import Session
 
+from app.db.models import LoginSession, User
 from app.main import app
 from app.settings import get_settings
 
@@ -38,8 +41,29 @@ def database(alembic_config: Config) -> None:
 
 
 @pytest.fixture
-def client(database: None) -> Iterator[TestClient]:
-    with TestClient(app) as test_client:
+def login(database: None) -> Iterator[dict[str, str]]:
+    """The cookie of someone who is logged in."""
+    code = "the-code-in-the-cookie"
+    engine = create_engine(get_settings().database_url)
+    with engine.begin() as connection:
+        user = {"email": "tester@example.com", "name": "Tester"}
+        user_id = connection.scalar(insert(User).values(user).returning(User.id))
+        session = {
+            "user_id": user_id,
+            "token_hash": hashlib.sha256(code.encode()).digest(),
+            "expires_at": datetime.now(UTC) + timedelta(hours=1),
+        }
+        connection.execute(insert(LoginSession).values(session))
+    yield {"session": code}
+    with engine.begin() as connection:
+        connection.execute(delete(User).where(User.id == user_id))
+    engine.dispose()
+
+
+@pytest.fixture
+def client(login: dict[str, str]) -> Iterator[TestClient]:
+    """A browser that is logged in."""
+    with TestClient(app, cookies=login) as test_client:
         yield test_client
 
 

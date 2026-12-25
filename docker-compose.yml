@@ -21,6 +21,7 @@ x-api: &api
     VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
     EMBEDDING_BATCH_TOKENS: ${EMBEDDING_BATCH_TOKENS:-}
     DAILY_SPEND_LIMIT_USD: ${DAILY_SPEND_LIMIT_USD:-}
+    COOKIE_SECURE: ${COOKIE_SECURE:-}
     # Ollama runs on the Mac itself, outside Docker, so it can use the graphics chip.
     OLLAMA_URL: http://host.docker.internal:11434
     ANSWER_MODEL: ${ANSWER_MODEL:-}
@@ -33,7 +34,7 @@ x-api: &api
       max-size: 10m
       max-file: "5"
 
-# Ports are published on 127.0.0.1 only: the app has no login.
+# Ports are published on 127.0.0.1 only: the app isn't ready for the internet yet.
 services:
   db:
     image: pgvector/pgvector:1.0.0-pg18

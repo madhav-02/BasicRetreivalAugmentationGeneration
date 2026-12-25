@@ -1,10 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.jobs import job_app
+from app.logins import current_user
 from app.logs import configure_logging
 from app.request_log import RequestLogMiddleware
 from app.routes import ask, auth, conversations, documents, health, traces
@@ -34,7 +35,6 @@ app.add_middleware(LocalOnlyMiddleware)
 app.add_middleware(RequestLogMiddleware)
 app.include_router(health.router)
 app.include_router(auth.router)
-app.include_router(documents.router)
-app.include_router(ask.router)
-app.include_router(conversations.router)
-app.include_router(traces.router)
+# Everything else needs a login, checked before the request is looked at.
+for router in (documents.router, ask.router, conversations.router, traces.router):
+    app.include_router(router, dependencies=[Depends(current_user)])

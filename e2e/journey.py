@@ -5,7 +5,9 @@ app's address, as it does from your browser, and on to the API, the worker and t
 Only Voyage and Ollama are replaced (see providers.py). It needs nothing but Python.
 """
 
+import http.cookiejar
 import json
+import secrets
 import sys
 import time
 import urllib.error
@@ -14,6 +16,10 @@ from pathlib import Path
 
 WEB = "http://127.0.0.1:3100"
 HANDBOOK = Path(__file__).parents[1] / "apps/api/tests/fixtures/handbook.pdf"
+# Keeps the login cookie, as a browser does.
+BROWSER = urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+)
 READY_WITHIN_SECONDS = 180  # reading starts slowly on a small computer
 
 
@@ -23,7 +29,7 @@ def call(method, path, body=None, content_type="application/json"):
     headers = {"content-type": content_type} if data else {}
     request = urllib.request.Request(WEB + path, data, headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with BROWSER.open(request, timeout=60) as response:
             return response.status, response.headers.get_content_type(), response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.headers.get_content_type(), error.read()
@@ -72,6 +78,21 @@ def step(name):
 
 
 def main():
+    step("nothing opens without a login")
+    _, _, page = call("GET", "/")
+    check(b"Log in" in page, "visitors aren't sent to the login page")
+    check(call("GET", "/api/documents")[0] == 401, "visitors can list the documents")
+
+    step("an account can be made, left and entered again")
+    account = {"name": "Sam", "email": "sam@example.com", "password": secrets.token_urlsafe()}
+    status, _, content = call("POST", "/api/auth/signup", account)
+    check(status == 201, f"signing up gave {status}: {content[:200]}")
+    check(call("POST", "/api/auth/logout")[0] == 204, "it couldn't log out")
+    check(call("GET", "/api/documents")[0] == 401, "it is still logged in")
+    wrong = account | {"password": "not the password"}
+    check(call("POST", "/api/auth/login", wrong)[0] == 401, "a wrong password was accepted")
+    check(call("POST", "/api/auth/login", account)[0] == 200, "it couldn't log in")
+
     step("the page opens and reaches the API")
     _, _, page = call("GET", "/")
     check(b"Connected" in page, "the page doesn't say Connected")

@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -115,3 +116,17 @@ def test_over_https_the_cookie_is_locked_to_this_site(
     assert "Secure" in cookie
     assert "Path=/" in cookie
     assert "Domain" not in cookie
+
+
+def test_everything_else_needs_a_login(visitor: TestClient) -> None:
+    open_to_all = {"/health", "/auth/signup", "/auth/login", "/auth/logout"}
+    tried = 0
+    for path, methods in app.openapi()["paths"].items():
+        if path in open_to_all:
+            continue
+        address = re.sub(r"\{\w+\}", "1", path)
+        for method in methods:
+            response = visitor.request(method, address, json={"question": "Hello?"})
+            assert response.status_code == 401, f"{method} {path}"
+            tried += 1
+    assert tried > 10

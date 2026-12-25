@@ -14,7 +14,7 @@ Upload your documents, ask questions about them, and get answers that show the p
 
 Your files, chats and backups are stored on your computer, and answers are written there by a model that Ollama runs. One outside service is used: **Voyage**, which makes searching by meaning possible. It receives the text of the documents you upload and the questions you ask. Don't upload anything you wouldn't want to send to it.
 
-There is no login. The app can only be opened on your own computer, but by anyone using your account on it.
+You need an account: choose **Create an account** the first time, with a password of at least 15 characters. You stay logged in for up to 30 days, or 7 days without using the app. **Sign Out** is in the menu at the top right. For now, everyone with an account sees the same documents and chats, and the app can only be opened on your own computer.
 
 ## Set it up
 

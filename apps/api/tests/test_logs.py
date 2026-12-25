@@ -42,10 +42,10 @@ def lines(written: StringIO) -> list[dict[str, Any]]:
 
 
 def test_one_upload_can_be_followed_into_the_worker(
-    uploads_dir: Path, embedder: FlakyEmbedder, written: StringIO
+    uploads_dir: Path, embedder: FlakyEmbedder, written: StringIO, login: dict[str, str]
 ) -> None:
     # Closed before the worker starts: they are separate programs, but share one queue here.
-    with TestClient(app) as client:
+    with TestClient(app, cookies=login) as client:
         files = {"file": ("secret plans.md", b"# Zoo\n\nWe keep zebras.")}
         response = client.post("/documents", files=files)
     assert response.status_code == 201

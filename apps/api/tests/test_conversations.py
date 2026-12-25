@@ -48,11 +48,11 @@ def read(client: TestClient, conversation_id: str) -> dict[str, Any]:
     return result
 
 
-def test_a_conversation_survives_a_restart(use: Use) -> None:
+def test_a_conversation_survives_a_restart(use: Use, login: dict[str, str]) -> None:
     use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
-    with TestClient(app) as client:
+    with TestClient(app, cookies=login) as client:
         saved = ask(client, "What about taxis?")
-    with TestClient(app) as restarted:
+    with TestClient(app, cookies=login) as restarted:
         conversation = read(restarted, saved["conversation_id"])
     assert conversation["title"] == "What about taxis?"
     [message] = conversation["messages"]
