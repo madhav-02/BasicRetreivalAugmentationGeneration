@@ -145,6 +145,21 @@ def test_renaming_keeps_the_order(client: TestClient, use: Use) -> None:
     assert client.patch(f"/conversations/{uuid4()}", json={"title": "Hi"}).status_code == 404
 
 
+def test_pinning_and_unpinning(client: TestClient, use: Use) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Yes [1]."))
+    chat = ask(client, "First?")["conversation_id"]
+
+    def listed() -> list[tuple[str, bool]]:
+        return [(c["title"], c["pinned"]) for c in client.get("/conversations").json()]
+
+    assert listed() == [("First?", False)]
+    for pinned in (True, False):
+        changed = client.patch(f"/conversations/{chat}", json={"pinned": pinned})
+        assert changed.status_code == 200
+        assert listed() == [("First?", pinned)]  # the name stays
+    assert client.patch(f"/conversations/{chat}", json={}).status_code == 422
+
+
 def test_the_last_used_conversation_is_listed_first(client: TestClient, use: Use) -> None:
     use(QuestionEmbedder(EXPENSES), ScriptedModel("Yes [1]."))
     first = ask(client, "First?")["conversation_id"]

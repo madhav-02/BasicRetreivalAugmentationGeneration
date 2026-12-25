@@ -20,6 +20,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
@@ -116,6 +117,7 @@ class Conversation(Base):
     title: Mapped[str]
     # The documents it was last limited to. Empty means all. Some may be deleted by now.
     document_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default="{}")
+    pinned: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # When something was last asked, so the list can show recent conversations first.
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

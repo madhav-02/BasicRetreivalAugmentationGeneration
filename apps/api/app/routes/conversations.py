@@ -1,9 +1,10 @@
 from collections import defaultdict
 from datetime import datetime
+from typing import Self
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, select, update
 
 from app.conversations import MAX_TITLE_LENGTH
@@ -22,6 +23,7 @@ class ConversationOut(BaseModel):
 
     id: UUID
     title: str
+    pinned: bool
     updated_at: datetime
 
 
@@ -52,16 +54,27 @@ class Feedback(BaseModel):
     note: StorableText | None = Field(default=None, max_length=2000)
 
 
-class NewTitle(BaseModel):
-    title: StorableText = Field(max_length=MAX_TITLE_LENGTH)
+class ConversationChanges(BaseModel):
+    """What to change. Anything left out stays as it is."""
+
+    title: StorableText | None = Field(default=None, max_length=MAX_TITLE_LENGTH)
+    pinned: bool | None = None
 
     @field_validator("title")
     @classmethod
-    def one_line(cls, value: str) -> str:
+    def one_line(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         value = " ".join(value.split())
         if not value:
             raise ValueError("Give it a name")
         return value
+
+    @model_validator(mode="after")
+    def not_empty(self) -> Self:
+        if self.title is None and self.pinned is None:
+            raise ValueError("Say what to change")
+        return self
 
 
 class ConversationDetail(ConversationOut):
@@ -100,6 +113,7 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
     return ConversationDetail(
         id=conversation.id,
         title=conversation.title,
+        pinned=conversation.pinned,
         updated_at=conversation.updated_at,
         document_ids=[i for i in conversation.document_ids if i in remaining],
         messages=[
@@ -118,13 +132,13 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
 
 
 @router.patch("/{conversation_id}", responses={404: {"description": "No such conversation"}})
-async def rename_conversation(
-    conversation_id: UUID, new: NewTitle, session: SessionDep
+async def change_conversation(
+    conversation_id: UUID, changes: ConversationChanges, session: SessionDep
 ) -> ConversationOut:
     conversation = await session.scalar(
         update(Conversation)
         .where(Conversation.id == conversation_id)
-        .values(title=new.title)
+        .values(changes.model_dump(exclude_none=True))
         .returning(Conversation)
     )
     await session.commit()
