@@ -113,7 +113,13 @@ def test_answer_comes_back_with_its_passages_and_token_counts() -> None:
 
 
 @pytest.mark.parametrize(
-    "reply", [NOT_FOUND, NOT_FOUND.rstrip("."), "  " + NOT_FOUND.upper() + "  "]
+    "reply",
+    [
+        NOT_FOUND,
+        NOT_FOUND.rstrip("."),
+        "  " + NOT_FOUND.upper() + "  ",
+        f"{NOT_FOUND} The passages only mention taxis [1].",
+    ],
 )
 def test_refusal_is_recognised(reply: str) -> None:
     answer = ask(ScriptedModel(reply), [TAXIS])
