@@ -5,6 +5,11 @@ x-api: &api
     context: apps/api
     target: api
   image: rag-api
+  <<: &locked-down
+    # These read files from anywhere. If one ever took over the process, it would still have
+    # no system privileges, and no way to get any.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
   environment:
     POSTGRES_HOST: db
     POSTGRES_PORT: "5432"
@@ -141,6 +146,7 @@ services:
   web:
     build: apps/web
     image: rag-web
+    <<: *locked-down
     logging: *logging
     environment:
       API_URL: http://api:8000
