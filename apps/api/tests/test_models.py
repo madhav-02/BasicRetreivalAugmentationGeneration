@@ -49,9 +49,9 @@ def test_deleting_a_document_deletes_only_its_chunks(session: Session) -> None:
     assert session.scalars(select(Chunk.document_id)).all() == [kept.id]
 
 
-def test_same_file_cannot_be_stored_twice(session: Session) -> None:
+def test_one_person_cannot_have_the_same_file_twice(session: Session) -> None:
     session.add_all([make_document(), make_document()])
-    with pytest.raises(IntegrityError, match="uq_documents_sha256"):
+    with pytest.raises(IntegrityError, match="uq_documents_user_id_sha256"):
         session.flush()
 
 

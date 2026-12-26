@@ -158,19 +158,20 @@ class DocumentStatus(StrEnum):
 class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
+        # The same file uploaded twice by one person is a duplicate.
+        UniqueConstraint("user_id", "sha256"),
         CheckConstraint("size_bytes > 0", name="size_positive"),
         CheckConstraint("kind IN ('pdf', 'docx', 'md', 'txt')", name="kind"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
-    # Empty for what was added before there were logins. Someone who still has documents can't
-    # be deleted, because the app has to delete the files too.
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT"), index=True
-    )
+    # Someone who still has documents can't be deleted, because the app has to delete the
+    # files too.
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     filename: Mapped[str]
-    # Fingerprint of the file's contents: the same file uploaded twice is a duplicate.
-    sha256: Mapped[str] = mapped_column(unique=True)
+    # Fingerprint of the file's contents, which is also its name on disk. People who uploaded
+    # the same file share the one there.
+    sha256: Mapped[str]
     size_bytes: Mapped[int]
     # How the file is read, and its extension on disk: pdf, docx, md or txt.
     kind: Mapped[str] = mapped_column(server_default="pdf")
@@ -224,10 +225,7 @@ class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
-    # Empty for what was added before there were logins.
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str]
     # The documents it was last limited to. Empty means all. Some may be deleted by now.
     document_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default="{}")

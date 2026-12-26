@@ -1,3 +1,6 @@
+"""Your documents. Someone else's are treated as if they didn't exist, so that nobody can
+find out whether they do."""
+
 import asyncio
 import logging
 from datetime import datetime
@@ -6,8 +9,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 from starlette.responses import FileResponse, Response
 
@@ -21,6 +25,7 @@ from app.ingestion.storage import (
     save_file,
 )
 from app.jobs import queue_ingest
+from app.logins import ConfirmedUser
 from app.pages import PageError, PageNotFoundError, draw_page
 from app.settings import get_settings
 
@@ -29,6 +34,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 NOT_FOUND = HTTPException(404, "This document doesn't exist any more")
+JUST_DELETED = HTTPException(409, "This file was just deleted. Upload it again.")
 NOT_QUEUED = HTTPException(503, "Indexing could not be started. Try again.")
 
 UNSUPPORTED = "Only PDF, Word (.docx), Markdown (.md) and text (.txt) files are supported"
@@ -93,9 +99,28 @@ async def queue_indexing(document_id: UUID) -> bool:
     return True
 
 
-async def _delete_file(sha256: str, kind: str) -> None:
-    path = document_path(get_settings().uploads_dir, sha256, kind)
-    await asyncio.to_thread(path.unlink, missing_ok=True)
+async def _lock_file(session: AsyncSession, sha256: str) -> None:
+    """Until the next commit, nobody else can add or delete documents with this file."""
+    await session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(sha256, 0))))
+
+
+async def _delete_unused_file(session: AsyncSession, sha256: str, kind: str) -> None:
+    """Deletes the file, unless a document still uses it: anyone's, as they share it."""
+    await _lock_file(session, sha256)
+    in_use = exists().where(Document.sha256 == sha256, Document.kind == kind)
+    if not await session.scalar(select(in_use)):
+        path = document_path(get_settings().uploads_dir, sha256, kind)
+        await asyncio.to_thread(path.unlink, missing_ok=True)
+    await session.commit()
+
+
+async def _find(session: AsyncSession, document_id: UUID, user_id: UUID) -> Document:
+    document = await session.scalar(
+        select(Document).where(Document.id == document_id, Document.user_id == user_id)
+    )
+    if document is None:
+        raise NOT_FOUND
+    return document
 
 
 @router.post(
@@ -111,7 +136,9 @@ async def _delete_file(sha256: str, kind: str) -> None:
         503: {"description": "Indexing could not be started"},
     },
 )
-async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
+async def upload_document(
+    request: Request, user: ConfirmedUser, session: SessionDep
+) -> DocumentOut:
     settings = get_settings()
     too_large = HTTPException(413, f"Files can be up to {settings.max_upload_mb} MB")
 
@@ -143,43 +170,55 @@ async def upload_document(request: Request, session: SessionDep) -> DocumentOut:
             raise too_large from None
         filename = display_name(file.filename)
 
+    # Someone else may have deleted the same file since it was saved a moment ago.
+    await _lock_file(session, saved.sha256)
+    path = document_path(settings.uploads_dir, saved.sha256, saved.kind)
+    if not await asyncio.to_thread(path.is_file):
+        raise JUST_DELETED
+
     # The database decides what is a duplicate, so two uploads at once can't both win.
     document = await session.scalar(
         insert(Document)
         .values(
+            user_id=user.id,
             filename=filename,
             sha256=saved.sha256,
             size_bytes=saved.size_bytes,
             kind=saved.kind,
         )
-        .on_conflict_do_nothing(index_elements=[Document.sha256])
+        .on_conflict_do_nothing(index_elements=[Document.user_id, Document.sha256])
         .returning(Document)
     )
     await session.commit()
     if document is None:
-        existing = await session.scalar(select(Document).where(Document.sha256 == saved.sha256))
+        existing = await session.scalar(
+            select(Document.filename).where(
+                Document.user_id == user.id, Document.sha256 == saved.sha256
+            )
+        )
+        # The same text as both .md and .txt: this copy may belong to no document.
+        await _delete_unused_file(session, saved.sha256, saved.kind)
         if existing is None:
-            raise HTTPException(409, "This file was just deleted. Upload it again.")
-        if existing.kind != saved.kind:
-            # The same text as both .md and .txt: this copy belongs to no document.
-            await _delete_file(saved.sha256, saved.kind)
-        raise HTTPException(409, f"This file was already uploaded as “{existing.filename}”")
+            raise JUST_DELETED
+        raise HTTPException(409, f"This file was already uploaded as “{existing}”")
 
     if not await queue_indexing(document.id):
         # Without a job the document would wait forever, so forget it. Uploading the file
         # again then works instead of being refused as a duplicate.
         await session.execute(delete(Document).where(Document.id == document.id))
         await session.commit()
-        await _delete_file(saved.sha256, saved.kind)
+        await _delete_unused_file(session, saved.sha256, saved.kind)
         raise NOT_QUEUED
     return DocumentOut.model_validate(document)
 
 
 @router.get("")
-async def list_documents(session: SessionDep) -> list[DocumentOut]:
-    """Every document, newest first, with its indexing status."""
+async def list_documents(user: ConfirmedUser, session: SessionDep) -> list[DocumentOut]:
+    """Every document of yours, newest first, with its indexing status."""
     documents = await session.scalars(
-        select(Document).order_by(Document.created_at.desc(), Document.id.desc())
+        select(Document)
+        .where(Document.user_id == user.id)
+        .order_by(Document.created_at.desc(), Document.id.desc())
     )
     return [DocumentOut.model_validate(d) for d in documents]
 
@@ -192,18 +231,23 @@ async def list_documents(session: SessionDep) -> list[DocumentOut]:
         503: {"description": "Indexing could not be started"},
     },
 )
-async def retry_document(document_id: UUID, session: SessionDep) -> DocumentOut:
+async def retry_document(
+    document_id: UUID, user: ConfirmedUser, session: SessionDep
+) -> DocumentOut:
     """Indexes a document that failed again."""
     # Checked and changed in one step, so clicking twice can't queue it twice.
     document = await session.scalar(
         update(Document)
-        .where(Document.id == document_id, Document.status == DocumentStatus.FAILED)
+        .where(
+            Document.id == document_id,
+            Document.user_id == user.id,
+            Document.status == DocumentStatus.FAILED,
+        )
         .values(status=DocumentStatus.QUEUED, error=None)
         .returning(Document)
     )
     if document is None:
-        if await session.get(Document, document_id) is None:
-            raise NOT_FOUND
+        await _find(session, document_id, user.id)
         raise HTTPException(409, "Only a document that failed can be tried again")
     await session.commit()
     if not await queue_indexing(document_id):
@@ -219,28 +263,23 @@ async def retry_document(document_id: UUID, session: SessionDep) -> DocumentOut:
     status_code=status.HTTP_204_NO_CONTENT,
     responses={404: {"description": "No such document"}},
 )
-async def delete_document(document_id: UUID, session: SessionDep) -> None:
-    """Deletes a document: its file, its passages, and the text quoted from it in chats.
+async def delete_document(document_id: UUID, user: ConfirmedUser, session: SessionDep) -> None:
+    """Deletes a document: its passages, the text quoted from it in chats, and its file, unless
+    someone else has the same one.
 
     Answers already written stay, and still name the file they came from. If it is being
     indexed, that work notices and stops without saving anything.
     """
+    document = await _find(session, document_id, user.id)
+    sha256, kind = document.sha256, document.kind
     await session.execute(
         update(MessageCitation)
         .where(MessageCitation.document_id == document_id)
         .values(text="", headings=[])
     )
-    deleted = (
-        await session.execute(
-            delete(Document)
-            .where(Document.id == document_id)
-            .returning(Document.sha256, Document.kind)
-        )
-    ).one_or_none()
+    await session.execute(delete(Document).where(Document.id == document_id))
     await session.commit()
-    if deleted is None:
-        raise NOT_FOUND
-    await _delete_file(deleted.sha256, deleted.kind)
+    await _delete_unused_file(session, sha256, kind)
 
 
 async def page_image(sha256: str, kind: str, page: int, passage: str = "") -> Response:
@@ -266,10 +305,10 @@ async def page_image(sha256: str, kind: str, page: int, passage: str = "") -> Re
         404: {"description": "No such document or page"},
     },
 )
-async def show_page(document_id: UUID, page: int, session: SessionDep) -> Response:
-    document = await session.get(Document, document_id)
-    if document is None:
-        raise NOT_FOUND
+async def show_page(
+    document_id: UUID, page: int, user: ConfirmedUser, session: SessionDep
+) -> Response:
+    document = await _find(session, document_id, user.id)
     sha256, kind = document.sha256, document.kind
     await session.commit()  # gives the connection back while the page is drawn
     return await page_image(sha256, kind, page)
@@ -280,11 +319,9 @@ async def show_page(document_id: UUID, page: int, session: SessionDep) -> Respon
     response_class=FileResponse,
     responses={404: {"description": "No such document"}},
 )
-async def read_file(document_id: UUID, session: SessionDep) -> FileResponse:
+async def read_file(document_id: UUID, user: ConfirmedUser, session: SessionDep) -> FileResponse:
     """The original file. Browsers show it, except a Word file, which they download."""
-    document = await session.get(Document, document_id)
-    if document is None:
-        raise NOT_FOUND
+    document = await _find(session, document_id, user.id)
     path = document_path(get_settings().uploads_dir, document.sha256, document.kind)
     if not path.is_file():
         raise HTTPException(404, "The uploaded file is missing")

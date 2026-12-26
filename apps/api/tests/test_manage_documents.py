@@ -81,3 +81,49 @@ def test_a_retry_that_cannot_be_queued_stays_failed(
 
 def test_retrying_a_missing_document(client: TestClient) -> None:
     assert client.post(f"/documents/{uuid4()}/retry").status_code == 404
+
+
+@pytest.mark.usefixtures("library", "clean")
+def test_someone_elses_document_does_not_exist_for_you(
+    client: TestClient, stranger: TestClient, uploads_dir: Path, use: Use
+) -> None:
+    model = use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    [document, *_] = client.get("/documents").json()
+    set_status(document["id"], "failed")
+
+    assert stranger.get("/documents").json() == []
+    url = f"/documents/{document['id']}"
+    for response in (
+        stranger.get(f"{url}/file"),
+        stranger.get(f"{url}/pages/1"),
+        stranger.post(f"{url}/retry"),
+        stranger.delete(url),
+    ):
+        assert response.status_code == 404
+    assert len(client.get("/documents").json()) == 3
+
+    # Not even by asking about it by its id.
+    body = {"question": "Taxis?", "document_ids": [document["id"]]}
+    events = stranger.post("/ask", json=body).text
+    assert "handbook" not in events
+    assert model.received == []
+    saved = ask(stranger, "Taxis?")
+    trace = stranger.get(f"/conversations/messages/{saved['message_id']}/trace").json()
+    assert trace["candidates"] == []
+
+
+def test_two_people_can_have_the_same_file(
+    client: TestClient, stranger: TestClient, uploads_dir: Path
+) -> None:
+    mine = upload(client, PDF, "mine.pdf")
+    theirs = upload(stranger, PDF, "theirs.pdf")
+    # Neither is told that the other has it.
+    assert (mine.status_code, theirs.status_code) == (201, 201)
+    assert [d["filename"] for d in stranger.get("/documents").json()] == ["theirs.pdf"]
+    [stored] = stored_files(uploads_dir)
+
+    assert client.delete(f"/documents/{mine.json()['id']}").status_code == 204
+    assert stored_files(uploads_dir) == [stored]
+    assert stranger.get(f"/documents/{theirs.json()['id']}/file").content == PDF
+    assert stranger.delete(f"/documents/{theirs.json()['id']}").status_code == 204
+    assert stored_files(uploads_dir) == []
