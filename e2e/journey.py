@@ -176,6 +176,22 @@ def main():
     status, _, page = call("GET", f"/answers/{message}")
     check(status == 200 and b"handbook.pdf" in page, f"the answer's own page gave {status}")
 
+    step("someone else sees none of it")
+    other = {"username": "alex", "email": "alex@example.com", "password": secrets.token_urlsafe()}
+    check(call("POST", "/api/auth/logout")[0] == 204, "it couldn't log out")
+    check(call("POST", "/api/auth/signup", other)[0] == 201, "a second account can't be made")
+    confirm_emails()
+    check(get_json("/api/documents") == [], "they see someone else's documents")
+    check(get_json("/api/conversations") == [], "they see someone else's chats")
+    for path in (f"documents/{document}/file", f"conversations/{conversation}", picture[5:]):
+        check(call("GET", f"/api/{path}")[0] == 404, f"they can open {path}")
+    for path in (f"documents/{document}", f"conversations/{conversation}"):
+        check(call("DELETE", f"/api/{path}")[0] == 404, f"they can delete {path}")
+    _, _, answer = ask("How many days of annual leave do full-time staff receive?")
+    check(not answer["found"], f"it answered from someone else's document: {answer['text']}")
+    call("POST", "/api/auth/logout")
+    check(call("POST", "/api/auth/login", account)[0] == 200, "it couldn't log in again")
+
     step("deleting the document removes it everywhere")
     check(call("DELETE", f"/api/documents/{document}")[0] == 204, "it couldn't be deleted")
     check(get_json("/api/documents") == [], "it is still listed")

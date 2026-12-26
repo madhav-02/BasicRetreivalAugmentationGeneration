@@ -16,7 +16,7 @@ Your files, chats and backups are stored on your computer, and answers are writt
 
 Accounts use a few more services. **Google** only takes part if you choose **Continue with Google**, and tells the app your name and email address. **Resend** delivers the emails, so it sees your email address and username. **Have I Been Pwned** tells whether a new password has leaked before. It only gets the first 5 characters of a scrambled copy, never the password.
 
-You need an account: choose **Create an account** the first time, with a username, an email address and a password of at least 15 characters. Then open the link we email you. The app opens once your address is confirmed, and you can use it to reset a forgotten password. You stay logged in for up to 30 days, or 7 days without using the app. **Sign Out** is in the menu at the top right. After 5 wrong passwords you have to wait 15 minutes, or reset your password. For now, everyone with an account sees the same documents and chats, and the app can only be opened on your own computer.
+You need an account: choose **Create an account** the first time, with a username, an email address and a password of at least 15 characters. Then open the link we email you. The app opens once your address is confirmed, and you can use it to reset a forgotten password. You stay logged in for up to 30 days, or 7 days without using the app. **Sign Out** is in the menu at the top right. After 5 wrong passwords you have to wait 15 minutes, or reset your password. Your documents and chats are private: nobody else with an account can see them, and answers only use your own files. For now, the app can only be opened on your own computer.
 
 ## Set it up
 
@@ -105,7 +105,7 @@ Change these in `.env`, then run `make up`.
 
 | Setting | What it does | Normally |
 |---|---|---|
-| `DAILY_SPEND_LIMIT_USD` | Most the app may spend on Voyage in a day. It counts list prices, even while your use is still free | 1 |
+| `DAILY_SPEND_LIMIT_USD` | Most the app may spend on Voyage in a day. It counts list prices, even while your use is still free. One person can use up to half of it | 1 |
 | `EMBEDDING_BATCH_TOKENS` | Raise to 100000 once you have a payment method at Voyage, for faster uploads | 6000 |
 | `MAX_UPLOAD_MB` | Largest file | 50 |
 | `MAX_PAGES` | Longest document. For more than 200, raise `WORKER_MEMORY` too | 200 |
@@ -149,6 +149,7 @@ Follow [Set it up](#set-it-up) up to step 5. Then put your copied backups in `da
 | “The model qwen3.5:4b isn't downloaded” | Run `ollama pull qwen3.5:4b` |
 | “Voyage rejected the API key” | Check `VOYAGE_API_KEY` in `.env`, then run `make up` |
 | “Voyage only allows a few searches a minute” | Nothing, it goes on by itself. Adding a payment method at Voyage raises the limit |
+| “This would go over what one person can use in a day” | Wait until midnight UTC, or raise `DAILY_SPEND_LIMIT_USD`, of which this is half |
 | “This would go over your spending limit” | Wait until midnight UTC, or raise `DAILY_SPEND_LIMIT_USD` |
 | “Indexing was interrupted too many times” | The document probably needs more memory. Raise `WORKER_MEMORY`, and Docker Desktop's own limit if needed, then choose **Try again** |
 | “No text found in this file” | The file is empty, or its pages are pictures that couldn't be read |
