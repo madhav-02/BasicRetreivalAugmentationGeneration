@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
+from uuid import UUID
 
 import httpx2
 import pytest
@@ -17,6 +18,7 @@ from app.db.models import DocumentStatus, Spending
 from app.embeddings import VoyageEmbedder
 from app.retrieval.rerank import RerankError, VoyageReranker
 from app.settings import get_settings
+from tests.conftest import OWNER, STRANGER
 
 
 class FakeBudget:
@@ -44,8 +46,8 @@ def nothing_spent(database: None) -> Iterator[None]:
     engine.dispose()
 
 
-def budget(limit: str) -> DailyBudget:
-    return DailyBudget(get_settings().database_url, Decimal(limit))
+def budget(limit: str, user_id: UUID | None = None) -> DailyBudget:
+    return DailyBudget(get_settings().database_url, Decimal(limit), user_id)
 
 
 def spent() -> list[tuple[str, int, Decimal]]:
@@ -53,7 +55,7 @@ def spent() -> list[tuple[str, int, Decimal]]:
     with Session(engine) as session:
         rows = [
             (s.model, s.tokens, s.cost_usd)
-            for s in session.scalars(select(Spending).order_by(Spending.model))
+            for s in session.scalars(select(Spending).order_by(Spending.model, Spending.id))
         ]
     engine.dispose()
     return rows
@@ -82,8 +84,10 @@ def test_the_estimate_is_replaced_by_what_was_used() -> None:
         lambda: use(day, "rerank-3", 100),  # nothing more is known, so the estimate stays
     )
     assert spent() == [
+        ("rerank-3", 0, Decimal(0)),
         ("rerank-3", 100, Decimal("0.000005")),
-        ("voyage-4", 2000, Decimal("0.00012")),
+        ("voyage-4", 800, Decimal("0.000048")),
+        ("voyage-4", 1200, Decimal("0.000072")),
     ]
 
 
@@ -102,6 +106,17 @@ def test_models_share_one_limit_and_a_refused_call_is_not_made() -> None:
     assert not called
     run(lambda: use(day, "rerank-3", 800_000))  # exactly what is left
     assert sum(cost for _, _, cost in spent()) == Decimal("0.10")
+
+
+@pytest.mark.usefixtures("stranger")
+def test_one_person_cannot_use_up_what_everyone_shares() -> None:
+    mine, theirs = budget("0.12", OWNER), budget("0.12", STRANGER)
+    run(lambda: use(mine, "voyage-4", 1_000_000))  # $0.06, which is half
+    with pytest.raises(SpendingLimitError, match="what one person can use"):
+        run(lambda: use(mine, "voyage-4", 1))
+    run(lambda: use(theirs, "voyage-4", 1_000_000))
+    with pytest.raises(SpendingLimitError, match="spending limit"):
+        run(lambda: use(theirs, "voyage-4", 1))
 
 
 def test_yesterday_does_not_count() -> None:
@@ -205,8 +220,8 @@ def no_money(monkeypatch: pytest.MonkeyPatch) -> None:
 
     from app.routes import ask
 
-    monkeypatch.setattr(ask, "make_embedder", lambda on_wait: make())
-    monkeypatch.setattr(jobs, "make_embedder", make)
+    monkeypatch.setattr(ask, "make_embedder", lambda user_id, on_wait: make())
+    monkeypatch.setattr(jobs, "make_embedder", lambda user_id: make())
 
 
 @pytest.mark.usefixtures("no_money")

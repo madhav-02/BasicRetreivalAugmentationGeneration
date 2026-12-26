@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Protocol, Self
+from uuid import UUID
 
 import httpx2
 
@@ -72,14 +73,15 @@ class VoyageReranker:
         )
 
     @classmethod
-    def from_settings(cls, *, patient: bool = False) -> Self:
+    def from_settings(cls, *, user_id: UUID | None = None, patient: bool = False) -> Self:
+        """`user_id` is who it is for, whose share of the spending limit it counts towards."""
         settings = get_settings()
         if settings.voyage_api_key is None:
             raise RerankError("VOYAGE_API_KEY is not set. Add it to .env.")
         return cls(
             settings.voyage_api_key.get_secret_value(),
             settings.rerank_model,
-            DailyBudget.from_settings(),
+            DailyBudget.from_settings(user_id),
             url=settings.voyage_url,
             patient=patient,
         )

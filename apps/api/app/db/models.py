@@ -306,11 +306,14 @@ class QueryTrace(Base):
 
 
 class Spending(Base):
-    """What was used of each paid model on one day, in UTC (see app/budget.py)."""
+    """What one paid call used (see app/budget.py)."""
 
     __tablename__ = "spending"
 
-    day: Mapped[date] = mapped_column(primary_key=True)
-    model: Mapped[str] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.uuidv7())
+    day: Mapped[date] = mapped_column(index=True)  # in UTC
+    # Who it was for. Empty for tools run by hand, and once that person is deleted.
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    model: Mapped[str]
     tokens: Mapped[int] = mapped_column(BigInteger)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric)

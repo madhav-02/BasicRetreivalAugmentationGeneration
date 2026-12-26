@@ -53,7 +53,9 @@ def use(monkeypatch: pytest.MonkeyPatch) -> Use:
 
     def setup(embedder: QuestionEmbedder | Exception, model: ScriptedModel) -> ScriptedModel:
         @asynccontextmanager
-        async def make_embedder(on_wait: Callable[[str], None]) -> AsyncIterator[QuestionEmbedder]:
+        async def make_embedder(
+            user_id: UUID, on_wait: Callable[[str], None]
+        ) -> AsyncIterator[QuestionEmbedder]:
             if isinstance(embedder, Exception):
                 raise embedder
             yield embedder
@@ -69,7 +71,7 @@ def use(monkeypatch: pytest.MonkeyPatch) -> Use:
             yield REWRITER
 
         @asynccontextmanager
-        async def make_reranker() -> AsyncIterator[KeepsOrder]:
+        async def make_reranker(user_id: UUID) -> AsyncIterator[KeepsOrder]:
             yield KeepsOrder()
 
         monkeypatch.setattr(ask, "make_reranker", make_reranker)

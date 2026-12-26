@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Literal, Protocol, Self
+from uuid import UUID
 
 import httpx2
 
@@ -95,8 +96,13 @@ class VoyageEmbedder:
 
     @classmethod
     def from_settings(
-        cls, *, patient: bool = True, on_wait: Callable[[str], None] | None = None
+        cls,
+        *,
+        user_id: UUID | None = None,
+        patient: bool = True,
+        on_wait: Callable[[str], None] | None = None,
     ) -> Self:
+        """`user_id` is who it is for, whose share of the spending limit it counts towards."""
         settings = get_settings()
         if settings.voyage_api_key is None:
             raise EmbeddingError("VOYAGE_API_KEY is not set. Add it to .env.")
@@ -104,7 +110,7 @@ class VoyageEmbedder:
             settings.voyage_api_key.get_secret_value(),
             settings.embedding_model,
             settings.embedding_batch_tokens,
-            DailyBudget.from_settings(),
+            DailyBudget.from_settings(user_id),
             url=settings.voyage_url,
             patient=patient,
             on_wait=on_wait,

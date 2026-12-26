@@ -118,14 +118,16 @@ class AnswerOut(BaseModel):
         )
 
 
-def make_embedder(on_wait: Callable[[str], None]) -> AbstractAsyncContextManager[Embedder]:
+def make_embedder(
+    user_id: UUID, on_wait: Callable[[str], None]
+) -> AbstractAsyncContextManager[Embedder]:
     """Replaced in tests, so they never call Voyage."""
-    return VoyageEmbedder.from_settings(patient=False, on_wait=on_wait)
+    return VoyageEmbedder.from_settings(user_id=user_id, patient=False, on_wait=on_wait)
 
 
-def make_reranker() -> AbstractAsyncContextManager[Reranker]:
+def make_reranker(user_id: UUID) -> AbstractAsyncContextManager[Reranker]:
     """Replaced in tests, like the embedder."""
-    return VoyageReranker.from_settings()
+    return VoyageReranker.from_settings(user_id=user_id)
 
 
 def make_model() -> AbstractAsyncContextManager[ChatModel]:
@@ -150,11 +152,11 @@ class Tools:
 
 
 @asynccontextmanager
-async def _open_tools() -> AsyncIterator[Tools]:
+async def _open_tools(user_id: UUID) -> AsyncIterator[Tools]:
     notices: asyncio.Queue[str] = asyncio.Queue()
     async with (
-        make_embedder(notices.put_nowait) as embedder,
-        make_reranker() as reranker,
+        make_embedder(user_id, notices.put_nowait) as embedder,
+        make_reranker(user_id) as reranker,
         make_model() as model,
         make_rewriter() as rewriter,
     ):
@@ -301,7 +303,7 @@ async def ask(
 ) -> AsyncIterator[ServerSentEvent]:
     try:
         async with (
-            _open_tools() as tools,
+            _open_tools(user.id) as tools,
             AsyncSession(request.app.state.engine, expire_on_commit=False) as session,
         ):
             # Saved first, so the question isn't lost if answering it fails or is stopped.

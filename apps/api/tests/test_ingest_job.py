@@ -38,7 +38,7 @@ def embedder(monkeypatch: pytest.MonkeyPatch) -> FlakyEmbedder:
     async def make() -> AsyncIterator[Embedder]:
         yield fake
 
-    def make_embedder() -> AbstractAsyncContextManager[Embedder]:
+    def make_embedder(user_id: UUID | None) -> AbstractAsyncContextManager[Embedder]:
         return make()
 
     monkeypatch.setattr(jobs, "make_embedder", make_embedder)

@@ -6,9 +6,11 @@ from uuid import UUID
 
 from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
 from procrastinate.exceptions import AlreadyEnqueued
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.budget import SpendingLimitError
+from app.db.models import Document
 from app.email_links import Purpose, send_link
 from app.emails import EmailError, TemporaryEmailError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
@@ -48,9 +50,9 @@ async def ping() -> str:
 running: set[int | None] = set()
 
 
-def make_embedder() -> AbstractAsyncContextManager[Embedder]:
+def make_embedder(user_id: UUID | None) -> AbstractAsyncContextManager[Embedder]:
     """Replaced in tests, so they never call Voyage."""
-    return VoyageEmbedder.from_settings()
+    return VoyageEmbedder.from_settings(user_id=user_id)
 
 
 # Not retried here: that would read the whole file again. The embedder waits out an outage
@@ -119,7 +121,9 @@ async def queue_ingest(document_id: UUID) -> None:
 async def _ingest(document_id: UUID) -> None:
     engine = create_async_engine(get_settings().database_url)
     try:
-        async with make_embedder() as embedder:
+        async with AsyncSession(engine) as session:
+            owner = await session.scalar(select(Document.user_id).where(Document.id == document_id))
+        async with make_embedder(owner) as embedder:
             await ingest_document(engine, document_id, embedder)
     except Exception as error:
         logger.warning(

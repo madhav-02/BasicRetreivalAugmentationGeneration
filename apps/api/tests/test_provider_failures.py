@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import cast
+from uuid import UUID
 
 import httpx2
 import pytest
@@ -43,7 +44,7 @@ def voyage(use: Use, monkeypatch: pytest.MonkeyPatch) -> Fail:
         use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
         fake = FakeVoyage(*replies)
 
-        def make(on_wait: Callable[[str], None]) -> VoyageEmbedder:
+        def make(user_id: UUID, on_wait: Callable[[str], None]) -> VoyageEmbedder:
             return VoyageEmbedder(
                 "secret-key",
                 "voyage-4",
@@ -119,7 +120,7 @@ def test_an_answer_survives_reranking_failing(
     monkeypatch.setattr(
         ask_route,
         "make_reranker",
-        lambda: VoyageReranker("key", "rerank-3", FakeBudget(), transport=transport),
+        lambda user_id: VoyageReranker("key", "rerank-3", FakeBudget(), transport=transport),
     )
     assert ask(client)[-1][0] == "done"
 
