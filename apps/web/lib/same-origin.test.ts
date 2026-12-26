@@ -28,3 +28,14 @@ for (const [name, headers] of allowed) {
 for (const [name, headers] of refused) {
   test(`refuses ${name}`, () => assert.equal(isSameOrigin(new Headers(headers)), false));
 }
+
+test("online, only its own address works", (t) => {
+  process.env.APP_URL = "https://beta.example";
+  t.after(() => delete process.env.APP_URL);
+  const from = (host: string, origin: string) => isSameOrigin(new Headers({ host, origin }));
+  assert.equal(from("beta.example", "https://beta.example"), true);
+  assert.equal(from("beta.example", "http://beta.example"), false);
+  assert.equal(from("beta.example", "https://prod.example"), false);
+  assert.equal(from("prod.example", "https://prod.example"), false);
+  assert.equal(from(HOST, `http://${HOST}`), false);
+});
