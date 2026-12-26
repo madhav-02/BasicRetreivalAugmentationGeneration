@@ -69,7 +69,7 @@ audit:
 	cd apps/web && npm audit
 
 # Uploads, asks, checks the source and deletes, in a separate copy of the app that is thrown
-# away afterwards. Voyage and Ollama are replaced by stand-ins, so it costs nothing.
+# away afterwards. Voyage and Gemini are replaced by stand-ins, so it costs nothing.
 E2E = docker compose --project-directory . -f docker-compose.yml -f e2e/docker-compose.yml
 e2e:
 	$(E2E) up --build --detach --wait providers api worker web && python3 e2e/journey.py; result=$$?; \

@@ -2,7 +2,7 @@
 
 `make e2e` starts a separate copy of the app and runs this. Everything goes through the web
 app's address, as it does from your browser, and on to the API, the worker and the database.
-Only Voyage and Ollama are replaced (see providers.py), and no emails are sent. It needs
+Only Voyage and Gemini are replaced (see providers.py), and no emails are sent. It needs
 nothing but Python and Docker.
 """
 

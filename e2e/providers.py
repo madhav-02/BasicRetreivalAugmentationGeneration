@@ -1,4 +1,4 @@
-"""Stands in for Voyage and Ollama during the end-to-end test, so it is free and always the same.
+"""Stands in for Voyage and Gemini during the end-to-end test, so it is free and always the same.
 
 It answers the same requests in the same format. Its "models" only compare words, which is
 enough to find the right passage in a small document and to quote a sentence from it.
@@ -10,7 +10,7 @@ import re
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-KEY = "Bearer e2e-not-a-real-key"
+KEY = "e2e-not-a-real-key"
 DIMENSIONS = 1024
 NOT_FOUND = "I couldn't find the answer to that in your documents."
 COMMON = set(
@@ -55,10 +55,10 @@ def answer(prompt):
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        if self.path == "/api/chat":
-            return self.chat(body)
-        if self.headers["authorization"] != KEY:
+        if KEY not in (self.headers["x-goog-api-key"], (self.headers["authorization"] or "")[7:]):
             return self.reply({"detail": "wrong key"}, 401)
+        if self.path == "/v1beta/interactions":
+            return self.write(body)
         if self.path == "/v1/embeddings":
             texts = body["input"]
             data = [{"index": i, "embedding": embedding(t)} for i, t in enumerate(texts)]
@@ -74,17 +74,18 @@ class Handler(BaseHTTPRequestHandler):
             {"data": data, "usage": {"total_tokens": sum(len(t) // 4 for t in texts)}}
         )
 
-    def chat(self, body):
-        system, user = (m["content"] for m in body["messages"])
-        text = (rewrite if "Rewrite the user's" in system else answer)(user)
+    def write(self, body):
+        rewriting = "Rewrite the user's" in body["system_instruction"]
+        text = (rewrite if rewriting else answer)(body["input"])
         # Word by word, as a real model writes.
-        lines = [
-            {"message": {"content": piece}, "done": False} for piece in re.findall(r"\S+\s*", text)
+        events = [
+            {"event_type": "step.delta", "index": 0, "delta": {"type": "text", "text": piece}}
+            for piece in re.findall(r"\S+\s*", text)
         ]
-        lines.append(
-            {"done": True, "done_reason": "stop", "prompt_eval_count": 100, "eval_count": 20}
-        )
-        self.reply(b"".join(json.dumps(line).encode() + b"\n" for line in lines))
+        usage = {"total_input_tokens": 100, "total_output_tokens": 20}
+        finished = {"status": "completed", "usage": usage}
+        events.append({"event_type": "interaction.completed", "interaction": finished})
+        self.reply(b"".join(b"data: " + json.dumps(event).encode() + b"\n\n" for event in events))
 
     def do_GET(self):
         self.reply({"status": "ok"})

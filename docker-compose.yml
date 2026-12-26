@@ -27,9 +27,10 @@ x-api: &api
     EMAIL_FROM: ${EMAIL_FROM:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    ANSWER_MODEL: ${ANSWER_MODEL:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     # Ollama runs on the Mac itself, outside Docker, so it can use the graphics chip.
     OLLAMA_URL: http://host.docker.internal:11434
-    ANSWER_MODEL: ${ANSWER_MODEL:-}
   volumes:
     - ./data/uploads:/data/uploads
   # Old logs are dropped, so they can't fill the disk.
