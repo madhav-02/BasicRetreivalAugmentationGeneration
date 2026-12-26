@@ -21,6 +21,8 @@ x-api: &api
     R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
     R2_BUCKET: ${R2_BUCKET:-}
     MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+    MAX_STORAGE_MB: ${MAX_STORAGE_MB:-}
+    MAX_STORAGE_MB_PER_PERSON: ${MAX_STORAGE_MB_PER_PERSON:-}
     MAX_PAGES: ${MAX_PAGES:-}
     # Empty values are ignored, so the defaults in app/settings.py apply.
     VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}

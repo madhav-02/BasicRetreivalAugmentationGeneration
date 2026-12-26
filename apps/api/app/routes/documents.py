@@ -29,6 +29,7 @@ from app.logins import ConfirmedUser
 from app.pages import PageError, PageNotFoundError, draw_page
 from app.settings import get_settings
 from app.storage import get_files
+from app.storage_limits import PersonalLimitError, StorageLimitError, check_room, lock_storage
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +107,13 @@ async def _lock_file(session: AsyncSession, sha256: str) -> None:
     await session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(sha256, 0))))
 
 
+def _no_room(error: StorageLimitError) -> HTTPException:
+    if isinstance(error, PersonalLimitError):
+        return HTTPException(413, str(error))
+    logger.error("The app is full. Raise MAX_STORAGE_MB if there is room in the bucket")
+    return HTTPException(507, str(error))
+
+
 async def _delete_unused_file(session: AsyncSession, sha256: str, kind: str) -> None:
     """Deletes the file, unless a document still uses it: anyone's, as they share it."""
     await _lock_file(session, sha256)
@@ -136,9 +144,10 @@ async def _find(session: AsyncSession, document_id: UUID, user_id: UUID) -> Docu
         400: {"description": "No file, or an empty file"},
         409: {"description": "This file was already uploaded"},
         411: {"description": "Upload size not declared"},
-        413: {"description": "File too large"},
+        413: {"description": "File too large, or no room left for this person"},
         415: {"description": "Not a kind of file that can be read"},
         503: {"description": "Indexing could not be started"},
+        507: {"description": "No room left in the app"},
     },
 )
 async def upload_document(
@@ -169,6 +178,11 @@ async def upload_document(
             raise HTTPException(415, UNSUPPORTED) from None
         except FileTooLargeError:
             raise too_large from None
+        try:
+            await check_room(session, user.id, checked)
+        except StorageLimitError as error:
+            raise _no_room(error) from None
+        await session.commit()  # gives the connection back while the file is saved
         name = file_name(checked.sha256, checked.kind)
         await get_files().save(name, file.file)
         filename = display_name(file.filename)
@@ -177,6 +191,15 @@ async def upload_document(
     await _lock_file(session, checked.sha256)
     if not await get_files().exists(name):
         raise JUST_DELETED
+
+    # Checked again now that nobody else can take the room.
+    await lock_storage(session)
+    try:
+        await check_room(session, user.id, checked)
+    except StorageLimitError as error:
+        await session.rollback()
+        await _delete_unused_file(session, checked.sha256, checked.kind)
+        raise _no_room(error) from None
 
     # The database decides what is a duplicate, so two uploads at once can't both win.
     document = await session.scalar(

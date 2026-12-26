@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     # Its name has to end with the stage, such as "rag-beta" (see _check_stage).
     r2_bucket: str | None = None
     max_upload_mb: PositiveInt = 50
+    # Most that all documents, and one person's, may take up (see app/storage_limits.py).
+    # R2's free 10 GB are for the whole Cloudflare account, so the stages share them.
+    max_storage_mb: PositiveInt = 1000
+    max_storage_mb_per_person: PositiveInt = 250
     # Longest document that is read. More pages need more memory (see docker-compose.yml).
     max_pages: PositiveInt = 200
     # Where the PDF reading models are. If unset, they are downloaded on first use.
