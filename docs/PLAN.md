@@ -47,16 +47,16 @@ Most bad RAG answers are retrieval failures: the right passage never reached the
 | Parsing | Docling | Keeps headings, tables and page numbers; runs locally; OCR for scans |
 | Embeddings | Voyage `voyage-4`, 1024 dimensions | $0.06 per million tokens, first 200 million free |
 | Reranker | Voyage `rerank-3` | $0.05 per million tokens, first 200 million free |
-| Answers | Local model through Ollama, `qwen3.5:4b` | Free and private, runs on your Mac; model is a config value |
+| Answers | Google Gemini, `gemini-3.5-flash-lite` | Free to start with, and works on a server; a local model through Ollama is still one setting away |
 | Local run | Docker Compose | One command starts everything |
 
 No LangChain or LlamaIndex. The core pipeline is small, and writing it directly means you can understand and debug every step.
 
-**Answer model:** `qwen3.5:4b`, chosen in December 2026 on its baseline scores, without testing others. A different local or hosted model stays an option if answers aren't good enough; the scorecard can compare them.
+**Answer model:** at first `qwen3.5:4b` on your Mac, chosen on its baseline scores. Since 26 December 2026 `gemini-3.5-flash-lite`, because other people can't use a model that runs on your Mac. It hasn't been scored yet, so the scores in this plan are for `qwen3.5:4b`. On the free plan Google may read and use what it receives, so billing has to be on before others upload private documents.
 
 ### Estimated cost
 
-Answers cost nothing: the model runs on your Mac. Search costs one small embedding per question, plus reranking about 6,000 tokens, all well inside Voyage's free allowance.
+Answers cost nothing on Gemini's free plan. With billing on they cost $0.30 per million tokens read and $2.50 per million written, about $0.0006 per question. Search costs one small embedding per question, plus reranking about 6,000 tokens, all well inside Voyage's free allowance.
 
 Embedding 1,000 documents of 30 pages is roughly 18 million tokens, well inside Voyage's free allowance.
 
@@ -203,6 +203,6 @@ Until now everything listens only on `127.0.0.1`, so no login is needed. To reac
 
 ## What you need to provide
 
-1. A Voyage API account, with its key in `.env` (never pasted in chat), and Ollama installed with an answer model downloaded.
+1. A Voyage API account, with its key in `.env` (never pasted in chat), and a Gemini API key next to it.
 2. Five to ten real documents, including at least one difficult one.
 3. Help writing the eval questions, because you know what a correct answer looks like.

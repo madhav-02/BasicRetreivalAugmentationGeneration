@@ -8,11 +8,10 @@ Ask questions about your own documents and get answers with citations.
 
 ## Run it
 
-You need Docker, [Ollama](https://ollama.com/download) and a [Voyage](https://dash.voyageai.com) API key. The [guide](docs/GUIDE.md#set-it-up) explains each step.
+You need Docker, and API keys for [Voyage](https://dash.voyageai.com) and [Gemini](https://aistudio.google.com/apikey). The [guide](docs/GUIDE.md#set-it-up) explains each step.
 
 ```bash
-ollama pull qwen3.5:4b
-cp .env.example .env   # then set POSTGRES_PASSWORD and VOYAGE_API_KEY
+cp .env.example .env   # then set POSTGRES_PASSWORD, VOYAGE_API_KEY and GEMINI_API_KEY
 make up
 ```
 
@@ -35,5 +34,5 @@ make audit   # known security flaws in the libraries used
 - `apps/api`: FastAPI backend and background worker
 - `apps/web`: Next.js interface
 - `evals`: quality tests
-- `e2e`: end-to-end test and its stand-ins for Voyage and Ollama
+- `e2e`: end-to-end test and its stand-ins for Voyage and Gemini
 - `data`: your documents (never committed)

@@ -12,7 +12,12 @@ Upload your documents, ask questions about them, and get answers that show the p
 
 ## What leaves your computer
 
-Your files, chats and backups are stored on your computer, and answers are written there by a model that Ollama runs. **Voyage** makes searching by meaning possible. It receives the text of the documents you upload and the questions you ask. Don't upload anything you wouldn't want to send to it.
+Your files, chats and backups are stored on your computer. Two services are needed to answer questions:
+
+- **Voyage** makes searching by meaning possible. It receives the text of the documents you upload and the questions you ask.
+- **Gemini**, from Google, writes the answers. It receives your questions, the passages found for them and, for a follow-up, the chat before it.
+
+**On Gemini's free plan, Google may use what it receives to improve its products, and people there may read it.** [Google's terms](https://ai.google.dev/gemini-api/terms) say not to send it anything sensitive, confidential or personal. Turn on billing for your key before you or anyone else adds documents like that: then Google doesn't use them this way. Billing is also required before people in the European Economic Area, Switzerland or the United Kingdom use the app. Or [write the answers on your own computer](#write-the-answers-on-your-own-computer).
 
 Accounts use a few more services. **Google** only takes part if you choose **Continue with Google**, and tells the app your name and email address. **Resend** delivers the emails, so it sees your email address and username. **Have I Been Pwned** tells whether a new password has leaked before. It only gets the first 5 characters of a scrambled copy, never the password.
 
@@ -24,11 +29,7 @@ This was tested on a Mac with 16 GB of memory. Allow about 20 GB of free disk sp
 
 1. **Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.** In its settings, under Resources, give it at least 6 GB of memory.
 
-2. **Install [Ollama](https://ollama.com/download) and open it.** Then download the model that writes the answers (about 4 GB):
-
-   ```bash
-   ollama pull qwen3.5:4b
-   ```
+2. **Get a Gemini key.** Log in at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and create an API key. It is free, with a limit on questions per minute and per day, which you can see [there](https://aistudio.google.com/rate-limit).
 
 3. **Get a Voyage key.** Sign up at [dash.voyageai.com](https://dash.voyageai.com) and create an API key. The first 200 million tokens are free, far more than most people's documents need. Without a payment method on your account, Voyage allows only a few requests a minute, so uploads and some questions have to wait. Voyage's help pages don't mention a spending limit, so the app has its own: `DAILY_SPEND_LIMIT_USD`, described below.
 
@@ -40,10 +41,11 @@ This was tested on a Mac with 16 GB of memory. Allow about 20 GB of free disk sp
    cp .env.example .env
    ```
 
-5. **Open the new `.env` file in a text editor** and fill in two lines. Files starting with a dot are hidden in Finder; press Cmd+Shift+. to see them.
+5. **Open the new `.env` file in a text editor** and fill in three lines. Files starting with a dot are hidden in Finder; press Cmd+Shift+. to see them.
 
    - `POSTGRES_PASSWORD`: any password you make up. Choose it now, because changing it later doesn't change the database.
-   - `VOYAGE_API_KEY`: the key from step 3. Don't share this file or put the key anywhere else.
+   - `GEMINI_API_KEY`: the key from step 2.
+   - `VOYAGE_API_KEY`: the key from step 3. Don't share this file or put the keys anywhere else.
 
 6. **Start it.** The first time downloads several gigabytes and can take 10 minutes or more.
 
@@ -67,7 +69,7 @@ If it says **Failed**, the reason is shown next to it. Fix that if you can, then
 
 ### Ask questions
 
-Type a question and press Enter. The first answer after a break takes longer, while the model loads.
+Type a question and press Enter.
 
 - **Be specific.** “How many days of annual leave do full-time staff get?” works better than “leave?”.
 - **Ask follow-ups** in the same chat, such as “When do they expire?”. For a new subject, choose **New chat**.
@@ -97,7 +99,7 @@ After deleting a document you have 10 seconds to undo it. Deleting removes its f
 | Stop, keeping your data | `make down` |
 | Get the latest version | `make backup`, then `git pull`, then `make up` |
 
-After restarting your computer, open Docker Desktop and Ollama, then run `make up` if the app doesn't open.
+After restarting your computer, open Docker Desktop, then run `make up` if the app doesn't open.
 
 ## Settings
 
@@ -111,6 +113,17 @@ Change these in `.env`, then run `make up`.
 | `MAX_PAGES` | Longest document. For more than 200, raise `WORKER_MEMORY` too | 200 |
 | `WORKER_MEMORY` | Memory for reading documents. Must be less than Docker Desktop has | 4g |
 | `BACKUPS_KEPT` | How many backups to keep | 7 |
+| `ANSWER_MODEL` | The model that writes the answers | gemini-3.5-flash-lite |
+
+### Write the answers on your own computer
+
+Then nothing goes to Google, but answers take longer. Install [Ollama](https://ollama.com/download), open it and download a model (about 4 GB):
+
+```bash
+ollama pull qwen3.5:4b
+```
+
+Set `ANSWER_MODEL=qwen3.5:4b` in `.env` and run `make up`. Ollama has to be open whenever you ask something.
 
 ## Backups
 
@@ -120,7 +133,7 @@ Every night at 3, or as soon as the computer is awake after that, your documents
 make backup
 ```
 
-**Copy that folder to another disk now and then.** The backups are on the same disk as the app, so they don't help if it breaks or the computer is lost. They don't include `.env`, so keep your Voyage key somewhere safe too.
+**Copy that folder to another disk now and then.** The backups are on the same disk as the app, so they don't help if it breaks or the computer is lost. They don't include `.env`, so keep your keys somewhere safe too.
 
 ### Go back to a backup
 
@@ -145,6 +158,8 @@ Follow [Set it up](#set-it-up) up to step 5. Then put your copied backups in `da
 | “port is already allocated” | Another program uses port 3000, 8000 or 5433. Close it, then run `make up`. For 5433, you can set another `POSTGRES_PORT` in `.env` instead |
 | “password authentication failed” in the logs | `POSTGRES_PASSWORD` was changed after the first start. Put the old one back |
 | “Can't reach the API”, or the page doesn't open | Run `make up`. If that fails, look at the logs (below) |
+| “GEMINI_API_KEY is not set”, or “Gemini rejected the API key” | Check `GEMINI_API_KEY` in `.env`, then run `make up` |
+| “Gemini's limit on questions per day was reached” | Wait until midnight Pacific Time, or turn on billing for the key |
 | “Can't reach Ollama” | Open the Ollama app |
 | “The model qwen3.5:4b isn't downloaded” | Run `ollama pull qwen3.5:4b` |
 | “Voyage rejected the API key” | Check `VOYAGE_API_KEY` in `.env`, then run `make up` |
