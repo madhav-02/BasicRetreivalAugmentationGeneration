@@ -1,8 +1,9 @@
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal, Self
 
-from pydantic import Field, PositiveInt, SecretStr, ValidationError
+from pydantic import Field, PositiveInt, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -16,6 +17,10 @@ class Settings(BaseSettings):
         env_file=("../../.env", ".env"), extra="ignore", env_ignore_empty=True
     )
 
+    # Which copy of the app this is: yours, the one for trying changes out, or the real one.
+    # They run the same code and share nothing: each has its own database, bucket and keys.
+    stage: Literal["dev", "beta", "prod"] = "dev"
+
     postgres_password: SecretStr
     postgres_user: str = "rag"
     postgres_db: str = "rag"
@@ -27,6 +32,7 @@ class Settings(BaseSettings):
     r2_account_id: str | None = None
     r2_access_key_id: str | None = None
     r2_secret_access_key: SecretStr | None = None
+    # Its name has to end with the stage, such as "rag-beta" (see _check_stage).
     r2_bucket: str | None = None
     max_upload_mb: PositiveInt = 50
     # Longest document that is read. More pages need more memory (see docker-compose.yml).
@@ -78,6 +84,23 @@ class Settings(BaseSettings):
     # Always run by Ollama. Marks answers when the app is scored (see app/evals/judge.py).
     judge_model: str = "qwen3.5:4b"
 
+    @model_validator(mode="after")
+    def _check_stage(self) -> Self:
+        """Refuses to start with settings that would mix up the stages or expose logins."""
+        r2 = (self.r2_account_id, self.r2_access_key_id, self.r2_secret_access_key)
+        if any(r2) and not (all(r2) and self.r2_bucket):
+            raise ValueError("Fill in all four R2 settings, or none")
+        if any(r2) and not (self.r2_bucket or "").endswith(f"-{self.stage}"):
+            raise ValueError(f'R2_BUCKET must end with "-{self.stage}", as STAGE is {self.stage}')
+        if self.stage != "dev":
+            if not all(r2):
+                raise ValueError(f"{self.stage} needs the R2 settings, to keep files")
+            if not self.app_url.startswith("https://"):
+                raise ValueError(f"{self.stage} needs an APP_URL that starts with https://")
+            if not self.cookie_secure:
+                raise ValueError(f"{self.stage} needs COOKIE_SECURE=true")
+        return self
+
     @property
     def uploads_dir(self) -> Path:
         return self.data_dir / "uploads"
@@ -105,7 +128,8 @@ def get_settings() -> Settings:
     except ValidationError as error:
         # List only names and reasons: the full error can include secret values.
         problems = "\n".join(
-            f"  {str(e['loc'][0]).upper()}: {e['msg']}" for e in error.errors(include_input=False)
+            "  " + ": ".join([*(str(name).upper() for name in e["loc"][:1]), e["msg"]])
+            for e in error.errors(include_input=False)
         )
         raise SystemExit(
             f"Invalid configuration:\n{problems}\nCopy .env.example to .env and fill it in."

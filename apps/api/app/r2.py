@@ -7,6 +7,7 @@ Version 4: https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating
 import asyncio
 import hashlib
 import hmac
+import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -22,6 +23,8 @@ from starlette.responses import RedirectResponse, Response
 
 from app.files import Disposition, FilesError, MissingFileError, content_disposition
 
+logger = logging.getLogger(__name__)
+
 ALGORITHM = "AWS4-HMAC-SHA256"
 NOTHING = hashlib.sha256(b"").hexdigest()
 
@@ -31,8 +34,9 @@ PIECE = 1024 * 1024
 # Just long enough for the browser to follow it: whoever has the link can open the file.
 LINK_SECONDS = 60
 
+# For whoever uses the app. What to do about it is in the logs.
 OUT_OF_REACH = "The file storage can't be reached. Try again in a minute."
-REFUSED = "The file storage refused the request. Check the R2 settings in .env."
+REFUSED = "The file storage isn't working right now. Try again later."
 
 
 @dataclass(frozen=True)
@@ -132,7 +136,7 @@ class R2Files:
     async def save(self, name: str, source: BinaryIO) -> None:
         async with self._ask("PUT", name, source) as response:
             if response.status_code == 404:
-                raise FilesError(REFUSED)  # there is no such bucket
+                raise _refused(response)  # there is no such bucket
 
     async def exists(self, name: str) -> bool:
         async with self._ask("HEAD", name) as response:
@@ -181,7 +185,7 @@ class R2Files:
             response = await self._answer(client, method, name, source)
             try:
                 if not response.is_success and response.status_code != 404:
-                    raise FilesError(REFUSED)
+                    raise _refused(response)
                 yield response
             finally:
                 await response.aclose()
@@ -215,6 +219,14 @@ class R2Files:
             if attempt < ATTEMPTS:
                 await self._sleep(attempt)
         raise FilesError(OUT_OF_REACH)
+
+
+def _refused(response: httpx2.Response) -> FilesError:
+    logger.error(
+        "R2 refused a request. Check the R2 settings",
+        extra={"fields": {"status": response.status_code}},
+    )
+    return FilesError(REFUSED)
 
 
 async def _pieces(source: BinaryIO) -> AsyncIterator[bytes]:

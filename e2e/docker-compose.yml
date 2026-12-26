@@ -6,6 +6,7 @@ name: rag-e2e
 x-fakes: &fakes
   user: root # so it can write to the new, empty volume
   environment:
+    STAGE: dev
     VOYAGE_URL: http://providers:9000/v1
     VOYAGE_API_KEY: e2e-not-a-real-key
     GEMINI_URL: http://providers:9000/v1beta
@@ -51,6 +52,8 @@ services:
     <<: *fakes
 
   web:
+    environment:
+      APP_URL: ""
     ports: !override
       - "127.0.0.1:3100:3000"
 

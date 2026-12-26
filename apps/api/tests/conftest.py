@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 # Set before anything reads settings, so tests never touch the real database.
+os.environ["STAGE"] = "dev"
 os.environ["POSTGRES_DB"] = "rag_test"
 # Not yours, so no test can depend on it or spend anything. GitHub has none either.
 os.environ["VOYAGE_API_KEY"] = "not-a-real-key"
@@ -30,12 +31,14 @@ from sqlalchemy.orm import Session
 
 from app.db.models import LoginSession, User
 from app.main import app
-from app.settings import get_settings
+from app.settings import Settings, get_settings
 
-# Files stay in a folder, whatever is in your .env, so no test can touch your bucket. Set here
-# because an empty variable would be ignored.
-for name in ("r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket"):
-    setattr(get_settings(), name, None)
+# From your .env, tests only take how to reach the database. Nothing else in it counts, even in
+# a test that reads the settings again, so none can touch your bucket.
+os.environ["POSTGRES_PASSWORD"] = get_settings().postgres_password.get_secret_value()
+os.environ["POSTGRES_PORT"] = str(get_settings().postgres_port)
+Settings.model_config["env_file"] = None
+get_settings.cache_clear()
 
 
 @pytest.fixture(scope="session")

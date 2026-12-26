@@ -11,6 +11,7 @@ x-api: &api
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
   environment:
+    STAGE: ${STAGE:-}
     POSTGRES_HOST: db
     POSTGRES_PORT: "5432"
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
@@ -162,6 +163,7 @@ services:
     logging: *logging
     environment:
       API_URL: http://api:8000
+      APP_URL: ${APP_URL:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

@@ -116,8 +116,8 @@ def test_the_whole_file_is_sent_again_after_a_failure() -> None:
     [
         ([500] * ATTEMPTS, "can't be reached", ATTEMPTS),
         ([httpx2.ReadTimeout(SECRET)] * ATTEMPTS, "can't be reached", ATTEMPTS),
-        ([403], "Check the R2 settings", 1),
-        ([404], "Check the R2 settings", 1),
+        ([403], "isn't working right now", 1),
+        ([404], "isn't working right now", 1),
     ],
 )
 def test_failures_are_explained_and_give_nothing_away(
@@ -174,14 +174,11 @@ def test_the_app_works_with_files_in_r2(
     assert r2.stored == {}
 
 
-def test_r2_is_used_once_all_of_it_is_set_up(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_r2_is_used_once_it_is_set_up(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
     assert isinstance(get_files(), LocalFiles)
-    monkeypatch.setattr(settings, "r2_bucket", "bucket")
-    assert isinstance(get_files(), LocalFiles)  # that one isn't a secret, and has a usual value
+    monkeypatch.setattr(settings, "r2_bucket", "rag-dev")
     monkeypatch.setattr(settings, "r2_account_id", "account")
     monkeypatch.setattr(settings, "r2_access_key_id", "key-id")
-    with pytest.raises(FilesError, match="partly set up"):
-        get_files()
     monkeypatch.setattr(settings, "r2_secret_access_key", SecretStr(SECRET))
     assert isinstance(get_files(), R2Files)

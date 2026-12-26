@@ -16,9 +16,6 @@ def get_files() -> Files:
     secret, bucket = settings.r2_secret_access_key, settings.r2_bucket
     if account and key_id and secret and bucket:
         return R2Files(account, bucket, Signer(key_id, secret.get_secret_value()))
-    if account or key_id or secret:
-        # Falling back to the folder would hide files, or leave them where they can get lost.
-        raise FilesError("R2 is only partly set up. Fill in all four R2 settings in .env.")
     return LocalFiles(settings.uploads_dir)
 
 
