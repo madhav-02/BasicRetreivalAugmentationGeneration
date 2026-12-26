@@ -106,6 +106,20 @@ def test_a_busy_gemini_is_asked_again_and_then_given_up_on() -> None:
         FakeGemini(*[busy] * ATTEMPTS).ask()
 
 
+def test_trouble_after_the_question_was_taken_is_only_retried_before_the_answer_starts() -> None:
+    overloaded: dict[str, object] = {
+        "event_type": "error",
+        "error": {"code": "service_unavailable"},
+    }
+    fake = FakeGemini(events(overloaded), events(text("Hi"), done()))
+    assert fake.ask()[0] == TextDelta("Hi")
+    assert len(fake.waits) == 1
+    fake = FakeGemini(events(text("Par"), overloaded))
+    with pytest.raises(ModelError, match="having problems"):
+        fake.ask()
+    assert not fake.waits
+
+
 WRONG_KEY = [{"error": {"code": 400, "details": [{"reason": "API_KEY_INVALID"}]}}]
 DAY_IS_FULL = {
     "error": {

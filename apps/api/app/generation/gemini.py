@@ -33,6 +33,8 @@ THINKING_ROOM = 1000
 # Limits per minute and overload pass quickly. Waits 2, 4 and then 8 seconds.
 RATE_LIMITED = 429
 OUTAGES = frozenset({500, 502, 503, 504})
+BUSY = frozenset({"rate_limit_exceeded", "too_many_requests"})
+OUT = frozenset({"api_error", "service_unavailable", "deadline_exceeded"})
 ATTEMPTS = 4
 DAILY_LIMIT = "quota_exceeded"
 BAD_KEY = frozenset({"API_KEY_INVALID", "authentication", "permission_denied"})
@@ -129,6 +131,7 @@ class GeminiModel:
             await self._sleep(2**attempt * random.uniform(0.75, 1))  # noqa: S311
 
     async def _send(self, body: dict[str, object]) -> AsyncGenerator[StreamEvent]:
+        writing = False
         try:
             async with self._client.stream("POST", self._url, json=body) as response:
                 if response.status_code != 200:
@@ -136,9 +139,15 @@ class GeminiModel:
                     raise _refusal(response.status_code, _code_in(response))
                 async for line in response.aiter_lines():
                     if event := _event(line):
+                        writing = True
                         yield event
                         if isinstance(event, Finished):
                             return
+        except _BusyError as busy:
+            # Trying again would show the start of the answer twice.
+            if writing:
+                raise ModelError(str(busy)) from None
+            raise
         except httpx2.TimeoutException:
             raise ModelError("Gemini took too long to respond. Try again.") from None
         except httpx2.TransportError as error:
@@ -164,7 +173,7 @@ def _event(line: str) -> StreamEvent | None:
             case "interaction.completed":
                 return _finished(event["interaction"])
             case "error":
-                raise ModelError(_explain(str(event["error"].get("code"))))
+                raise _refusal(None, str(event["error"].get("code")))
     except (ValueError, KeyError, TypeError, AttributeError):
         raise ModelError("Gemini sent a response that can't be read.") from None
     return None
@@ -200,13 +209,15 @@ def _code_in(response: httpx2.Response) -> str:
         return ""
 
 
-def _refusal(status: int, code: str) -> Exception:
-    if status == RATE_LIMITED and code != DAILY_LIMIT:
+def _refusal(status: int | None, code: str) -> Exception:
+    """`status` is None when Gemini took the question, but then couldn't go on."""
+    where = f"HTTP {status}" if status else code
+    if code in BUSY or (status == RATE_LIMITED and code != DAILY_LIMIT):
         return _BusyError("Gemini is answering too many questions. Wait a minute and try again.")
-    if status in OUTAGES:
-        return _BusyError(f"Gemini is having problems (HTTP {status}). Try again in a few minutes.")
+    if code in OUT or status in OUTAGES:
+        return _BusyError(f"Gemini is having problems ({where}). Try again in a few minutes.")
     if status in (401, 403) or code in BAD_KEY:
-        return ModelError(f"Gemini rejected the API key (HTTP {status}). Check GEMINI_API_KEY.")
+        return ModelError(f"Gemini rejected the API key ({where}). Check GEMINI_API_KEY.")
     return ModelError(_explain(code, status))
 
 
