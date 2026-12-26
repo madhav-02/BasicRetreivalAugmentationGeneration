@@ -32,6 +32,11 @@ from app.db.models import LoginSession, User
 from app.main import app
 from app.settings import get_settings
 
+# Files stay in a folder, whatever is in your .env, so no test can touch your bucket. Set here
+# because an empty variable would be ignored.
+for name in ("r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket"):
+    setattr(get_settings(), name, None)
+
 
 @pytest.fixture(scope="session")
 def alembic_config() -> Config:

@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.models import Chunk, Document, DocumentStatus
 from app.embeddings import Embedder
-from app.files import MissingFileError, file_name, get_files
+from app.files import MissingFileError, file_name
 from app.ingestion.chunking import chunk_blocks
 from app.ingestion.parsing import ParsedDocument, ParsingError
 from app.ingestion.reading import parse_document
+from app.storage import get_files
 
 logger = logging.getLogger(__name__)
 

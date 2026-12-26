@@ -17,7 +17,7 @@ from starlette.responses import Response
 
 from app.db.models import Document, DocumentStatus, MessageCitation
 from app.db.session import SessionDep
-from app.files import FilesError, MissingFileError, file_name, get_files
+from app.files import FilesError, MissingFileError, content_disposition, file_name
 from app.ingestion.checks import (
     EmptyFileError,
     FileTooLargeError,
@@ -28,6 +28,7 @@ from app.jobs import queue_ingest
 from app.logins import ConfirmedUser
 from app.pages import PageError, PageNotFoundError, draw_page
 from app.settings import get_settings
+from app.storage import get_files
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 
 NOT_FOUND = HTTPException(404, "This document doesn't exist any more")
 JUST_DELETED = HTTPException(409, "This file was just deleted. Upload it again.")
+FILE_MISSING = HTTPException(404, "The uploaded file is missing")
 NOT_QUEUED = HTTPException(503, "Indexing could not be started. Try again.")
 
 UNSUPPORTED = "Only PDF, Word (.docx), Markdown (.md) and text (.txt) files are supported"
@@ -324,8 +326,20 @@ async def read_file(document_id: UUID, user: ConfirmedUser, session: SessionDep)
     """The original file. Browsers show it, except a Word file, which they download."""
     document = await _find(session, document_id, user.id)
     files, name = get_files(), file_name(document.sha256, document.kind)
+    if document.kind in ("md", "txt"):
+        # The app shows these itself, and its pages may only read from this site.
+        try:
+            async with files.open(name) as path:
+                contents = await asyncio.to_thread(path.read_bytes)
+        except MissingFileError:
+            raise FILE_MISSING from None
+        return Response(
+            contents,
+            media_type=MEDIA_TYPES[document.kind],
+            headers={"content-disposition": content_disposition("inline", document.filename)},
+        )
     if not await files.exists(name):
-        raise HTTPException(404, "The uploaded file is missing")
+        raise FILE_MISSING
     return files.reply(
         name,
         filename=document.filename,

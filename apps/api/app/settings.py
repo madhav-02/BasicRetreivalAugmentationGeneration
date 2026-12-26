@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     postgres_port: int = 5433
 
     data_dir: Path = Path("../../data")
+    # Where uploaded files are kept (see app/r2.py). Without these, in a folder in data_dir.
+    r2_account_id: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket: str | None = None
     max_upload_mb: PositiveInt = 50
     # Longest document that is read. More pages need more memory (see docker-compose.yml).
     max_pages: PositiveInt = 200
