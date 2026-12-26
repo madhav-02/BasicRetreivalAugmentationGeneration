@@ -108,7 +108,9 @@ async def score_retrieval(
 
     scores = []
     for question, text, vector in zip(answerable, asked, embedded.vectors, strict=True):
-        hits = await find_passages(session, text, vector, embedder.model, limit, reranker)
+        hits = await find_passages(
+            session, text, vector, embedder.model, limit, reranker, owner=None
+        )
         scores.append(
             QuestionScore(
                 question=question,

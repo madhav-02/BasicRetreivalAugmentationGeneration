@@ -80,7 +80,7 @@ def search(vector: list[float], limit: int = 10) -> list[Hit]:
         engine = create_async_engine(get_settings().database_url)
         try:
             async with AsyncSession(engine) as session:
-                return await search_chunks(session, vector, MODEL, limit)
+                return await search_chunks(session, vector, MODEL, limit, owner=OWNER)
         finally:
             await engine.dispose()
 

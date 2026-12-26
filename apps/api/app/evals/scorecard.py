@@ -109,7 +109,7 @@ async def score_questions(
     for question, text, vector in zip(waiting, asked, embedded.vectors, strict=True):
         start = time.monotonic()
         passages = await find_passages(
-            session, text, vector, embedder.model, DEFAULT_LIMIT, reranker
+            session, text, vector, embedder.model, DEFAULT_LIMIT, reranker, owner=None
         )
         search_seconds = time.monotonic() - start
         answer, first_text_seconds, answer_seconds = await _timed_answer(model, text, passages)

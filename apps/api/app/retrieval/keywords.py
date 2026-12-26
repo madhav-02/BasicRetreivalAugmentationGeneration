@@ -38,6 +38,7 @@ WITH terms AS (
     SELECT chunks.id, chunks.words
     FROM chunks JOIN documents ON documents.id = chunks.document_id
     WHERE documents.status = 'ready' AND chunks.embedding_model = :model
+    AND (CAST(:owner AS uuid) IS NULL OR documents.user_id = CAST(:owner AS uuid))
     AND (CAST(:documents AS uuid[]) IS NULL OR documents.id = ANY(CAST(:documents AS uuid[])))
 ), matches AS (
     SELECT terms.term, searchable.id, ts_rank(searchable.words, terms.term) AS frequency
@@ -61,11 +62,13 @@ async def search_keywords(
     model: str,
     limit: int = DEFAULT_LIMIT,
     documents: Collection[UUID] | None = None,
+    *,
+    owner: UUID | None,
 ) -> list[Hit]:
     """Up to `limit` passages with words from `question`, best first.
 
     Looks through the same passages as search by meaning: those embedded by `model`, in
-    documents that are ready, and only in `documents` if given. The scores of the
+    documents of `owner` that are ready, and only in `documents` if given. The scores of the
     two searches can't be compared.
     """
     words = [JOINERS.sub(" ", word) for word in question.split()]
@@ -74,6 +77,7 @@ async def search_keywords(
         .bindparams(
             bindparam("words", words),
             bindparam("documents", None if documents is None else [str(d) for d in documents]),
+            owner=None if owner is None else str(owner),
             model=model,
             limit=limit,
         )
@@ -94,7 +98,7 @@ async def _main(question: str) -> None:
     engine = create_async_engine(settings.database_url)
     try:
         async with AsyncSession(engine) as session:
-            hits = await search_keywords(session, question, settings.embedding_model)
+            hits = await search_keywords(session, question, settings.embedding_model, owner=None)
     finally:
         await engine.dispose()
     if not hits:

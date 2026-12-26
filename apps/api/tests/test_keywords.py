@@ -9,6 +9,7 @@ from app.db.models import Chunk
 from app.retrieval.keywords import search_keywords
 from app.retrieval.search import Hit
 from app.settings import get_settings
+from tests.conftest import OWNER
 from tests.test_search import LEAVE, MODEL, library
 
 __all__ = ["library"]  # a fixture, used by name
@@ -19,7 +20,7 @@ def search(question: str, limit: int = 8) -> list[Hit]:
         engine = create_async_engine(get_settings().database_url)
         try:
             async with AsyncSession(engine) as session:
-                return await search_keywords(session, question, MODEL, limit)
+                return await search_keywords(session, question, MODEL, limit, owner=OWNER)
         finally:
             await engine.dispose()
 

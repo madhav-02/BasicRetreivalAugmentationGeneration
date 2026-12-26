@@ -10,6 +10,7 @@ from app.retrieval.hybrid import UNRANKED_LIMIT, fuse, search_question
 from app.retrieval.rerank import Ranking, RerankError
 from app.retrieval.search import DEFAULT_LIMIT, Hit
 from app.settings import get_settings
+from tests.conftest import OWNER, STRANGER
 from tests.test_keywords import CODES, add
 from tests.test_pipeline import FakeEmbedder
 from tests.test_search import EXPENSES, HOURS, LEAVE, MODEL, library
@@ -72,12 +73,14 @@ class QuestionEmbedder(FakeEmbedder):
         return Embeddings([self.vector for _ in texts], 3)
 
 
-def ask(embedder: QuestionEmbedder, question: str, limit: int = DEFAULT_LIMIT) -> list[Hit]:
+def ask(
+    embedder: QuestionEmbedder, question: str, limit: int = DEFAULT_LIMIT, owner: UUID = OWNER
+) -> list[Hit]:
     async def run() -> list[Hit]:
         engine = create_async_engine(get_settings().database_url)
         try:
             async with AsyncSession(engine) as session:
-                return await search_question(session, embedder, question, limit)
+                return await search_question(session, embedder, question, limit, owner=owner)
         finally:
             await engine.dispose()
 
@@ -124,6 +127,7 @@ def test_only_the_chosen_documents_are_searched(library: dict[str, UUID]) -> Non
                     QuestionEmbedder(LEAVE),
                     "leave days",  # both searches would find it in either document
                     documents=[library[name] for name in names],
+                    owner=OWNER,
                 )
                 return {h.filename for h in found}
         finally:
@@ -132,6 +136,12 @@ def test_only_the_chosen_documents_are_searched(library: dict[str, UUID]) -> Non
     assert asyncio.run(run("policy.pdf")) == {"policy.pdf"}
     assert asyncio.run(run("policy.pdf", "handbook.pdf")) == {"policy.pdf", "handbook.pdf"}
     assert asyncio.run(run("draft.pdf")) == set()  # chosen, but not ready
+
+
+@pytest.mark.usefixtures("library")
+def test_only_your_own_documents_are_searched() -> None:
+    assert len(ask(QuestionEmbedder(LEAVE), "leave days")) > 0
+    assert ask(QuestionEmbedder(LEAVE), "leave days", owner=STRANGER) == []
 
 
 class Reversing:
@@ -155,7 +165,7 @@ def test_reranking_decides_the_order_and_a_failure_keeps_the_merged_one() -> Non
         try:
             async with AsyncSession(engine) as session:
                 embedder = QuestionEmbedder(LEAVE)
-                found = await search_question(session, embedder, "taxis", 2, reranker)
+                found = await search_question(session, embedder, "taxis", 2, reranker, owner=OWNER)
                 return [h.text for h in found]
         finally:
             await engine.dispose()

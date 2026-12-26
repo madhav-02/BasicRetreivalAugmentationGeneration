@@ -63,12 +63,15 @@ async def search_chunks(
     model: str,
     limit: int,
     documents: Collection[UUID] | None = None,
+    *,
+    owner: UUID | None,
 ) -> list[Hit]:
     """The `limit` passages closest to `query_vector`, best first.
 
     Only passages embedded by `model` are compared: numbers from different models mean
     different things. Documents that are still being indexed, or failed, are left out.
-    `documents` narrows the search to those; None means all of them.
+    Only `owner`'s documents are searched. None means everyone's, which is only for tools run
+    by hand. `documents` narrows the search to those; None means all of them.
     """
     distance = Chunk.embedding.cosine_distance(query_vector)
     query = (
@@ -78,6 +81,8 @@ async def search_chunks(
         .order_by(distance, Chunk.id)
         .limit(limit)
     )
+    if owner is not None:
+        query = query.where(Document.user_id == owner)
     if documents is not None:
         query = query.where(Document.id.in_(documents))
     rows = await session.execute(query)

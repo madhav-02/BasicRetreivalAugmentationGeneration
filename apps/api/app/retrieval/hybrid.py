@@ -68,11 +68,15 @@ async def search_both(
     limit: int,
     documents: Collection[UUID] | None = None,
     trace: Trace | None = None,
+    *,
+    owner: UUID | None,
 ) -> list[Hit]:
     """The `limit` passages that best match `question`, whose embedding is `query_vector`."""
     candidates = max(limit, CANDIDATES)
-    by_meaning = await search_chunks(session, query_vector, model, candidates, documents)
-    by_keyword = await search_keywords(session, question, model, candidates, documents)
+    by_meaning = await search_chunks(
+        session, query_vector, model, candidates, documents, owner=owner
+    )
+    by_keyword = await search_keywords(session, question, model, candidates, documents, owner=owner)
     merged = fuse(by_meaning, by_keyword, limit)
     if trace:
         trace.ranked("meaning", by_meaning)
@@ -90,6 +94,8 @@ async def find_passages(
     reranker: Reranker | None = None,
     documents: Collection[UUID] | None = None,
     trace: Trace | None = None,
+    *,
+    owner: UUID | None,
 ) -> list[Hit]:
     """Searches both ways, then has the best candidates reranked. If that fails, or there is
     no reranker, the merged order is used, with a few more passages if it failed."""
@@ -104,7 +110,7 @@ async def find_passages(
     candidates = max(limit, RERANK_CANDIDATES) if reranker else limit
     with trace.timed("search"):
         hits = await search_both(
-            session, question, query_vector, model, candidates, documents, trace
+            session, question, query_vector, model, candidates, documents, trace, owner=owner
         )
     if reranker:
         trace.versions["rerank_model"] = reranker.model
@@ -130,9 +136,14 @@ async def search_question(
     reranker: Reranker | None = None,
     documents: Collection[UUID] | None = None,
     trace: Trace | None = None,
+    *,
+    owner: UUID | None,
 ) -> list[Hit]:
-    """The passages most likely to answer `question`, best first. `documents` narrows the
-    search to those; None means all of them."""
+    """The passages most likely to answer `question`, best first.
+
+    Only `owner`'s documents are searched. None means everyone's, which is only for tools run
+    by hand. `documents` narrows the search to those; None means all of them.
+    """
     question = question.strip()
     if not question:
         raise ValueError("Ask a question to search for.")
@@ -142,7 +153,15 @@ async def search_question(
         embedded = await embedder.embed([question], "query")
     trace.tokens["embed"] = embedded.tokens
     return await find_passages(
-        session, question, embedded.vectors[0], embedder.model, limit, reranker, documents, trace
+        session,
+        question,
+        embedded.vectors[0],
+        embedder.model,
+        limit,
+        reranker,
+        documents,
+        trace,
+        owner=owner,
     )
 
 
@@ -154,7 +173,7 @@ async def _main(question: str) -> None:
             VoyageReranker.from_settings() as reranker,
             AsyncSession(engine) as session,
         ):
-            hits = await search_question(session, embedder, question, reranker=reranker)
+            hits = await search_question(session, embedder, question, reranker=reranker, owner=None)
     finally:
         await engine.dispose()
     if not hits:

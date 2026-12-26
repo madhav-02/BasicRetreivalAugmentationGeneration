@@ -72,7 +72,7 @@ class Question(BaseModel):
     question: StorableText = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     conversation_id: UUID | None = None  # leave out to start a new one
     retry_of: UUID | None = None  # an unanswered question that this one replaces
-    # Leave out to search every document.
+    # Leave out to search every document of yours.
     document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=1000)
 
     @field_validator("question")
@@ -218,7 +218,12 @@ async def _save_trace(session: AsyncSession, message_id: UUID, trace: Trace) -> 
 
 
 async def _answer(
-    session: AsyncSession, tools: Tools, message: Message, history: list[Exchange], trace: Trace
+    session: AsyncSession,
+    tools: Tools,
+    user_id: UUID,
+    message: Message,
+    history: list[Exchange],
+    trace: Trace,
 ) -> AsyncGenerator[ServerSentEvent]:
     """Searches, writes the answer and saves it, sending each step to the browser."""
     question = await standalone_question(tools.rewriter, message.question, history, trace)
@@ -230,6 +235,7 @@ async def _answer(
             question,
             reranker=tools.reranker,
             documents=trace.document_ids,
+            owner=user_id,
             trace=trace,
         )
     )
@@ -255,12 +261,17 @@ async def _answer(
 
 
 async def _traced_answer(
-    session: AsyncSession, tools: Tools, message: Message, history: list[Exchange], trace: Trace
+    session: AsyncSession,
+    tools: Tools,
+    user_id: UUID,
+    message: Message,
+    history: list[Exchange],
+    trace: Trace,
 ) -> AsyncGenerator[ServerSentEvent]:
     """`_answer`, with its trace saved however it ends: answered, failed or stopped."""
     message_id = message.id  # still readable if the session fails
     try:
-        async with aclosing(_answer(session, tools, message, history, trace)) as events:
+        async with aclosing(_answer(session, tools, user_id, message, history, trace)) as events:
             async for event in events:
                 yield event
     except Exception as error:
@@ -314,7 +325,9 @@ async def ask(
 
             trace = Trace(document_ids=body.document_ids)
             trace.versions |= {"answer_model": tools.model.model, "prompt": PROMPT_VERSION}
-            async with aclosing(_traced_answer(session, tools, message, history, trace)) as events:
+            async with aclosing(
+                _traced_answer(session, tools, user.id, message, history, trace)
+            ) as events:
                 async for event in events:
                     yield event
     except ConversationNotFoundError:

@@ -181,7 +181,9 @@ async def _main(question: str) -> None:
             OllamaModel.from_settings() as model,
             AsyncSession(engine) as session,
         ):
-            passages = await search_question(session, embedder, question, reranker=reranker)
+            passages = await search_question(
+                session, embedder, question, reranker=reranker, owner=None
+            )
             answer = await answer_question(model, question, passages)
     finally:
         await engine.dispose()
