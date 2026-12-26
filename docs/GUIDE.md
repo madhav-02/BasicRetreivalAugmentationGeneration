@@ -110,6 +110,8 @@ Change these in `.env`, then run `make up`.
 | `DAILY_SPEND_LIMIT_USD` | Most the app may spend on Voyage in a day. It counts list prices, even while your use is still free. One person can use up to half of it | 1 |
 | `EMBEDDING_BATCH_TOKENS` | Raise to 100000 once you have a payment method at Voyage, for faster uploads | 6000 |
 | `MAX_UPLOAD_MB` | Largest file | 50 |
+| `MAX_STORAGE_MB` | Most that all documents together may take up | 1000 |
+| `MAX_STORAGE_MB_PER_PERSON` | Most that one person's documents may take up | 250 |
 | `MAX_PAGES` | Longest document. For more than 200, raise `WORKER_MEMORY` too | 200 |
 | `WORKER_MEMORY` | Memory for reading documents. Must be less than Docker Desktop has | 4g |
 | `BACKUPS_KEPT` | How many backups to keep | 7 |
@@ -126,6 +128,22 @@ docker compose exec api python -m app.storage
 ```
 
 The nightly backup doesn't include files that are in R2.
+
+### Beta and prod
+
+The same code runs in three stages, chosen by `STAGE`: `dev` on your computer, `beta` for trying changes out online, and `prod` for the one people use. They share nothing, so a mistake in beta can't reach anyone's documents. Each needs its own:
+
+| | dev | beta | prod |
+|---|---|---|---|
+| `R2_BUCKET`, with a token for only that bucket | `rag-dev` | `rag-beta` | `rag-prod` |
+| `MAX_STORAGE_MB` | 1000 | 1000 | 7000 |
+| `APP_URL` | `http://localhost:3000` | its https address | its https address |
+| `COOKIE_SECURE` | empty | `true` | `true` |
+| Database, Google client and API keys | its own | its own | its own |
+
+The free 10 GB at R2 are for your whole Cloudflare account, which is why the three limits add up to less. The app doesn't start if the bucket's name doesn't end with the stage, or if beta or prod would run without HTTPS or R2.
+
+Never copy the tables `sessions`, `auth_tokens` and `password_credentials` from prod to another stage.
 
 ### Write the answers on your own computer
 
