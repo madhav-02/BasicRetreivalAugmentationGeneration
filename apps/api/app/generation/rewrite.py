@@ -8,11 +8,12 @@ import asyncio
 import logging
 import sys
 from collections.abc import Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 
 from app.generation.citations import MARKER
-from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, complete
-from app.settings import get_settings
+from app.generation.llm import ChatModel, Message, ModelError, complete
+from app.generation.models import answer_model
 from app.tracing import Trace
 
 logger = logging.getLogger(__name__)
@@ -46,14 +47,9 @@ class Exchange:
     answer: str
 
 
-def rewrite_model() -> OllamaModel:
-    settings = get_settings()
-    return OllamaModel(
-        settings.ollama_url,
-        settings.answer_model,
-        temperature=0,  # there is one right rewrite, so no variety is wanted
-        max_reply_tokens=MAX_REPLY_TOKENS,
-    )
+def rewrite_model() -> AbstractAsyncContextManager[ChatModel]:
+    # There is one right rewrite, so no variety is wanted.
+    return answer_model(max_reply_tokens=MAX_REPLY_TOKENS, temperature=0)
 
 
 def build_messages(question: str, history: Sequence[Exchange]) -> list[Message]:

@@ -43,7 +43,8 @@ from app.generation.answer import (
     AnswerText,
     stream_answer,
 )
-from app.generation.llm import ChatModel, ModelError, OllamaModel
+from app.generation.llm import ChatModel, ModelError
+from app.generation.models import answer_model
 from app.generation.rewrite import Exchange, rewrite_model, standalone_question
 from app.logins import ConfirmedUser
 from app.retrieval.hybrid import search_question
@@ -131,8 +132,8 @@ def make_reranker(user_id: UUID) -> AbstractAsyncContextManager[Reranker]:
 
 
 def make_model() -> AbstractAsyncContextManager[ChatModel]:
-    """Replaced in tests, so they never need Ollama."""
-    return OllamaModel.from_settings()
+    """Replaced in tests, so they never need a real model."""
+    return answer_model()
 
 
 def make_rewriter() -> AbstractAsyncContextManager[ChatModel]:

@@ -64,10 +64,13 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
 
-    # Writes the answers: a model run on this computer by the Ollama app.
+    # Writes the answers. A name that starts with "gemini-" is one of Google's models, and any
+    # other is run on this computer by the Ollama app (see app/generation/models.py).
+    answer_model: str = "gemini-3.5-flash-lite"
+    gemini_api_key: SecretStr | None = None
+    gemini_url: str = "https://generativelanguage.googleapis.com/v1beta"
     ollama_url: str = "http://127.0.0.1:11434"
-    answer_model: str = "qwen3.5:4b"
-    # Marks answers when the app is scored (see app/evals/judge.py).
+    # Always run by Ollama. Marks answers when the app is scored (see app/evals/judge.py).
     judge_model: str = "qwen3.5:4b"
 
     @property

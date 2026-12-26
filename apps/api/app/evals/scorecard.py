@@ -43,7 +43,8 @@ from app.evals.runs import (
     questions_fingerprint,
 )
 from app.generation.answer import PROMPT_VERSION, Answer, AnswerDone, stream_answer
-from app.generation.llm import ChatModel, ModelError, OllamaModel
+from app.generation.llm import ChatModel, ModelError
+from app.generation.models import answer_model
 from app.generation.rewrite import rewrite_model, standalone_question
 from app.retrieval.hybrid import find_passages
 from app.retrieval.rerank import Reranker, VoyageReranker
@@ -156,7 +157,7 @@ async def _main(held_out: bool) -> None:
         async with (
             VoyageEmbedder.from_settings() as embedder,
             VoyageReranker.from_settings(patient=True) as reranker,
-            OllamaModel.from_settings() as model,
+            answer_model() as model,
             rewrite_model() as rewriter,
             judge_model() as judge,
             AsyncSession(engine) as session,

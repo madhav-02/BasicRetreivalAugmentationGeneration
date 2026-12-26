@@ -20,7 +20,8 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.generation.answer import Answer, answer_question
-from app.generation.llm import ChatModel, ModelError, OllamaModel
+from app.generation.llm import ChatModel, ModelError
+from app.generation.models import answer_model
 from app.ingestion.chunking import chunk_blocks
 from app.ingestion.reading import read_markdown
 from app.retrieval.search import Hit
@@ -94,7 +95,7 @@ async def spring(model: ChatModel, traps: Sequence[Trap], tries: int = TRIES) ->
 
 
 async def _main() -> int:
-    async with OllamaModel.from_settings() as model:
+    async with answer_model() as model:
         return await spring(model, load_traps())
 
 

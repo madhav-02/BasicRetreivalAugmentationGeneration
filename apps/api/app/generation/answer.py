@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.budget import SpendingLimitError
 from app.embeddings import EmbeddingError, VoyageEmbedder
 from app.generation.citations import MARKER, Citation, CitationStream
-from app.generation.llm import ChatModel, Message, ModelError, OllamaModel, TextDelta
+from app.generation.llm import ChatModel, Message, ModelError, TextDelta
+from app.generation.models import answer_model
 from app.retrieval.hybrid import search_question
 from app.retrieval.rerank import VoyageReranker
 from app.retrieval.search import Hit
@@ -178,7 +179,7 @@ async def _main(question: str) -> None:
         async with (
             VoyageEmbedder.from_settings() as embedder,
             VoyageReranker.from_settings() as reranker,
-            OllamaModel.from_settings() as model,
+            answer_model() as model,
             AsyncSession(engine) as session,
         ):
             passages = await search_question(

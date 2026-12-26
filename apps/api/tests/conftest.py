@@ -9,6 +9,8 @@ from uuid import UUID
 os.environ["POSTGRES_DB"] = "rag_test"
 # Not yours, so no test can depend on it or spend anything. GitHub has none either.
 os.environ["VOYAGE_API_KEY"] = "not-a-real-key"
+os.environ["GEMINI_API_KEY"] = "not-a-real-key"
+os.environ["ANSWER_MODEL"] = "gemini-3.5-flash-lite"
 # Nor can any test send an email.
 os.environ["RESEND_API_KEY"] = "not-a-real-key"
 os.environ["SMTP_HOST"] = "127.0.0.1"

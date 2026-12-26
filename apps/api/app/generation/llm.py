@@ -1,12 +1,11 @@
-"""Talks to the language model that writes answers: a local model run by Ollama.
+"""What a language model has to offer, and one that does: a local model run by Ollama.
 
 Answers are streamed, so text can be shown as it is written. Everything else in the app
-uses ChatModel, so a different model or provider can be swapped in behind it.
+uses ChatModel, so another provider can be used instead (see models.py).
 """
 
 import asyncio
 import json
-import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -14,8 +13,6 @@ from types import TracebackType
 from typing import Literal, Protocol, Self
 
 import httpx2
-
-from app.settings import get_settings
 
 # The first answer after a while waits for the model to load into memory, which can take
 # a while on a laptop. After that, text should start arriving within seconds.
@@ -114,11 +111,6 @@ class OllamaModel:
         self._sleep = sleep
         self._base_url = base_url.rstrip("/")
         self._client = httpx2.AsyncClient(timeout=TIMEOUT, transport=transport)
-
-    @classmethod
-    def from_settings(cls) -> Self:
-        settings = get_settings()
-        return cls(settings.ollama_url, settings.answer_model)
 
     async def __aenter__(self) -> Self:
         return self
@@ -220,21 +212,3 @@ class OllamaModel:
         return (
             f"Ollama request failed (HTTP {response.status_code}){': ' + detail if detail else ''}"
         )
-
-
-async def _main(prompt: str) -> None:
-    async with OllamaModel.from_settings() as model:
-        async for event in model.stream([Message("user", prompt)]):
-            if isinstance(event, TextDelta):
-                print(event.text, end="", flush=True)
-            else:
-                cut = ", cut off" if event.truncated else ""
-                print(f"\n[{event.input_tokens} tokens in, {event.output_tokens} out{cut}]")
-
-
-if __name__ == "__main__":
-    # Try it: python -m app.generation.llm "Say hello in French"
-    try:
-        asyncio.run(_main(" ".join(sys.argv[1:]) or "Say hello."))
-    except ModelError as error:
-        raise SystemExit(str(error)) from None
