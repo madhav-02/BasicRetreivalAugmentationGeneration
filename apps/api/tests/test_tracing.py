@@ -11,13 +11,14 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import Session
 
-from app.db.models import QueryTrace
+from app.db.models import QueryTrace, User
 from app.generation.answer import PROMPT_VERSION
 from app.generation.llm import ModelError
 from app.retrieval.rerank import RerankError
 from app.routes import ask as ask_route
 from app.settings import get_settings
 from app.tracing import Trace
+from tests.conftest import OWNER
 from tests.test_answer import ScriptedModel
 from tests.test_ask import BrokenMidway, KeepsOrder, Use, parse, use
 from tests.test_conversations import ask, clean, run_sql
@@ -126,7 +127,7 @@ def test_a_stopped_answer_is_traced(use: Use) -> None:
             Request, SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
         )
         try:
-            events = ask_route.ask(ask_route.Question(question="Taxis?"), request)
+            events = ask_route.ask(ask_route.Question(question="Taxis?"), request, User(id=OWNER))
             saved = await anext(events)
             while (await anext(events)).event != "text":
                 pass

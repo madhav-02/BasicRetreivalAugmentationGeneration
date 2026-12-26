@@ -11,11 +11,13 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.db.models import User
 from app.embeddings import BUSY_NOTICE, MAX_ATTEMPTS, OUTAGE_NOTICE, VoyageEmbedder
 from app.generation.llm import OllamaModel
 from app.retrieval.rerank import VoyageReranker
 from app.routes import ask as ask_route
 from app.settings import get_settings
+from tests.conftest import OWNER
 from tests.test_answer import ScriptedModel
 from tests.test_ask import Event, Use, parse, use
 from tests.test_budget import FakeBudget
@@ -160,7 +162,9 @@ def test_a_question_can_be_stopped_while_it_waits(voyage: Fail) -> None:
         state = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(engine=engine)))
         try:
             async with asyncio.timeout(10):
-                events = ask_route.ask(ask_route.Question(question="Taxis?"), cast(Request, state))
+                events = ask_route.ask(
+                    ask_route.Question(question="Taxis?"), cast(Request, state), User(id=OWNER)
+                )
                 saved = await anext(events)
                 assert (await anext(events)).event == "status"
                 await events.aclose()  # type: ignore[attr-defined]

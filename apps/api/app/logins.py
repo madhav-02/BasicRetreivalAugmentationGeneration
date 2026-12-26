@@ -121,3 +121,6 @@ async def confirmed_user(user: CurrentUser) -> User:
     if user.email_verified_at is None:
         raise NOT_CONFIRMED
     return user
+
+
+ConfirmedUser = Annotated[User, Depends(confirmed_user)]

@@ -45,6 +45,7 @@ from app.generation.answer import (
 )
 from app.generation.llm import ChatModel, ModelError, OllamaModel
 from app.generation.rewrite import Exchange, rewrite_model, standalone_question
+from app.logins import ConfirmedUser
 from app.retrieval.hybrid import search_question
 from app.retrieval.rerank import Reranker, VoyageReranker
 from app.retrieval.search import Hit
@@ -284,7 +285,9 @@ def _error(message: str) -> ServerSentEvent:
     response_class=EventSourceResponse,
     responses={200: {"description": "Server-sent events: saved, text, then done or error"}},
 )
-async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent]:
+async def ask(
+    body: Question, request: Request, user: ConfirmedUser
+) -> AsyncIterator[ServerSentEvent]:
     try:
         async with (
             _open_tools() as tools,
@@ -293,6 +296,7 @@ async def ask(body: Question, request: Request) -> AsyncIterator[ServerSentEvent
             # Saved first, so the question isn't lost if answering it fails or is stopped.
             message = await save_question(
                 session,
+                user.id,
                 body.question,
                 body.conversation_id,
                 body.document_ids or [],

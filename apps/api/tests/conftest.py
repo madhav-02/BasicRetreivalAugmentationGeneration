@@ -3,6 +3,7 @@ import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
 # Set before anything reads settings, so tests never touch the real database.
 os.environ["POSTGRES_DB"] = "rag_test"
@@ -22,7 +23,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, insert, text
+from sqlalchemy import Engine, create_engine, delete, insert, text
 from sqlalchemy.orm import Session
 
 from app.db.models import LoginSession, User
@@ -47,27 +48,38 @@ def database(alembic_config: Config) -> None:
     command.upgrade(alembic_config, "head")
 
 
-@pytest.fixture
-def login(database: None) -> Iterator[dict[str, str]]:
-    """The cookie of someone who is logged in."""
-    code = "the-code-in-the-cookie"
-    engine = create_engine(get_settings().database_url)
+# Whose documents and chats they are in the tests, and someone else.
+OWNER = UUID(int=1)
+STRANGER = UUID(int=2)
+
+
+def add_user(engine: Engine, user_id: UUID) -> dict[str, str]:
+    """Someone who is logged in. Returns their cookie."""
+    code = f"the code of {user_id}"
     with engine.begin() as connection:
         user = {
+            "id": user_id,
             "email": "tester@example.com",
             "name": "Tester",
             "email_verified_at": datetime.now(UTC),
         }
-        user_id = connection.scalar(insert(User).values(user).returning(User.id))
+        connection.execute(insert(User).values(user))
         session = {
             "user_id": user_id,
             "token_hash": hashlib.sha256(code.encode()).digest(),
             "expires_at": datetime.now(UTC) + timedelta(hours=1),
         }
         connection.execute(insert(LoginSession).values(session))
-    yield {"session": code}
+    return {"session": code}
+
+
+@pytest.fixture
+def login(database: None) -> Iterator[dict[str, str]]:
+    """The cookie of OWNER, who is logged in."""
+    engine = create_engine(get_settings().database_url)
+    yield add_user(engine, OWNER)
     with engine.begin() as connection:
-        connection.execute(delete(User).where(User.id == user_id))
+        connection.execute(delete(User).where(User.id == OWNER))
     engine.dispose()
 
 
@@ -79,7 +91,22 @@ def client(login: dict[str, str]) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def uploads_dir(database: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def stranger(client: TestClient) -> Iterator[TestClient]:
+    """Someone else's browser, talking to the same running app as `client`."""
+    engine = create_engine(get_settings().database_url)
+    other = TestClient(app, cookies=add_user(engine, STRANGER))
+    other.portal = client.portal
+    yield other
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM documents WHERE user_id = :id"), {"id": STRANGER})
+        connection.execute(delete(User).where(User.id == STRANGER))
+    engine.dispose()
+
+
+@pytest.fixture
+def uploads_dir(
+    login: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
     """Sends uploads to a temporary folder, and removes uploaded documents afterwards."""
     monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
     yield tmp_path / "uploads"

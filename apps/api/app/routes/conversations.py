@@ -1,3 +1,6 @@
+"""Your conversations. Someone else's are treated as if they didn't exist, so that nobody can
+find out whether they do."""
+
 from collections import defaultdict
 from datetime import datetime
 from typing import Self
@@ -10,6 +13,7 @@ from sqlalchemy import delete, select, update
 from app.conversations import MAX_TITLE_LENGTH
 from app.db.models import Conversation, Document, Message, MessageCitation
 from app.db.session import SessionDep
+from app.logins import ConfirmedUser
 from app.routes.documents import page_image
 from app.text import StorableText
 
@@ -83,17 +87,25 @@ class ConversationDetail(ConversationOut):
 
 
 @router.get("")
-async def list_conversations(session: SessionDep) -> list[ConversationOut]:
+async def list_conversations(user: ConfirmedUser, session: SessionDep) -> list[ConversationOut]:
     """Every conversation, the one used last first."""
     conversations = await session.scalars(
-        select(Conversation).order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+        select(Conversation)
+        .where(Conversation.user_id == user.id)
+        .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
     )
     return [ConversationOut.model_validate(c) for c in conversations]
 
 
 @router.get("/{conversation_id}", responses={404: {"description": "No such conversation"}})
-async def read_conversation(conversation_id: UUID, session: SessionDep) -> ConversationDetail:
-    conversation = await session.get(Conversation, conversation_id)
+async def read_conversation(
+    conversation_id: UUID, user: ConfirmedUser, session: SessionDep
+) -> ConversationDetail:
+    conversation = await session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user.id
+        )
+    )
     if conversation is None:
         raise NOT_FOUND
     messages = await session.scalars(
@@ -108,7 +120,11 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
     ):
         citations[citation.message_id].append(CitationOut.model_validate(citation))
     remaining = set(
-        await session.scalars(select(Document.id).where(Document.id.in_(conversation.document_ids)))
+        await session.scalars(
+            select(Document.id).where(
+                Document.id.in_(conversation.document_ids), Document.user_id == user.id
+            )
+        )
     )
     return ConversationDetail(
         id=conversation.id,
@@ -133,11 +149,14 @@ async def read_conversation(conversation_id: UUID, session: SessionDep) -> Conve
 
 @router.patch("/{conversation_id}", responses={404: {"description": "No such conversation"}})
 async def change_conversation(
-    conversation_id: UUID, changes: ConversationChanges, session: SessionDep
+    conversation_id: UUID,
+    changes: ConversationChanges,
+    user: ConfirmedUser,
+    session: SessionDep,
 ) -> ConversationOut:
     conversation = await session.scalar(
         update(Conversation)
-        .where(Conversation.id == conversation_id)
+        .where(Conversation.id == conversation_id, Conversation.user_id == user.id)
         .values(changes.model_dump(exclude_none=True))
         .returning(Conversation)
     )
@@ -152,9 +171,13 @@ async def change_conversation(
     status_code=status.HTTP_204_NO_CONTENT,
     responses={404: {"description": "No such conversation"}},
 )
-async def delete_conversation(conversation_id: UUID, session: SessionDep) -> None:
+async def delete_conversation(
+    conversation_id: UUID, user: ConfirmedUser, session: SessionDep
+) -> None:
     deleted = await session.scalar(
-        delete(Conversation).where(Conversation.id == conversation_id).returning(Conversation.id)
+        delete(Conversation)
+        .where(Conversation.id == conversation_id, Conversation.user_id == user.id)
+        .returning(Conversation.id)
     )
     await session.commit()
     if deleted is None:
@@ -166,12 +189,19 @@ async def delete_conversation(conversation_id: UUID, session: SessionDep) -> Non
     status_code=status.HTTP_204_NO_CONTENT,
     responses={404: {"description": "No such answer"}},
 )
-async def give_feedback(message_id: UUID, feedback: Feedback, session: SessionDep) -> None:
+async def give_feedback(
+    message_id: UUID, feedback: Feedback, user: ConfirmedUser, session: SessionDep
+) -> None:
     """Replaces any feedback given on this answer before."""
     note = (feedback.note or "").strip() or None
     saved = await session.scalar(
         update(Message)
-        .where(Message.id == message_id, Message.answer.is_not(None))
+        .where(
+            Message.id == message_id,
+            Message.answer.is_not(None),
+            Message.conversation_id == Conversation.id,
+            Conversation.user_id == user.id,
+        )
         .values(
             helpful=feedback.helpful,
             feedback_note=note if feedback.helpful is not None else None,
@@ -192,14 +222,18 @@ async def give_feedback(message_id: UUID, feedback: Feedback, session: SessionDe
     },
 )
 async def show_cited_page(
-    message_id: UUID, number: int, page: int, session: SessionDep
+    message_id: UUID, number: int, page: int, user: ConfirmedUser, session: SessionDep
 ) -> Response:
     """A page of a cited document, with the cited passage highlighted where it is on it."""
     row = (
         await session.execute(
             select(MessageCitation.text, Document.sha256, Document.kind)
             .join(Document, Document.id == MessageCitation.document_id)
-            .where(MessageCitation.message_id == message_id, MessageCitation.number == number)
+            .where(
+                MessageCitation.message_id == message_id,
+                MessageCitation.number == number,
+                Document.user_id == user.id,
+            )
         )
     ).one_or_none()
     await session.commit()  # gives the connection back while the page is drawn

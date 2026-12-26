@@ -28,25 +28,28 @@ def make_title(question: str) -> str:
 
 async def save_question(
     session: AsyncSession,
+    user_id: UUID,
     question: str,
     conversation_id: UUID | None,
     document_ids: Sequence[UUID] = (),
     retry_of: UUID | None = None,
 ) -> Message:
-    """Adds a question to a conversation, or starts a new one with it.
+    """Adds a question to one of this person's conversations, or starts a new one with it.
 
     The conversation remembers `document_ids`, the documents it is limited to. The question
     takes the place of `retry_of`, unless that was answered after all.
     """
     if conversation_id is None:
-        conversation = Conversation(title=make_title(question), document_ids=list(document_ids))
+        conversation = Conversation(
+            user_id=user_id, title=make_title(question), document_ids=list(document_ids)
+        )
         session.add(conversation)
         await session.flush()
         conversation_id = conversation.id
     else:
         found = await session.scalar(
             update(Conversation)
-            .where(Conversation.id == conversation_id)
+            .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
             .values(updated_at=func.now(), document_ids=list(document_ids))
             .returning(Conversation.id)
         )

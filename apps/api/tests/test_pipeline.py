@@ -15,6 +15,7 @@ from app.embeddings import EmbeddingError, Embeddings, InputType
 from app.ingestion.parsing import Block, ParsedDocument, ParsingError
 from app.ingestion.pipeline import Parser, ingest_document
 from app.settings import get_settings
+from tests.conftest import OWNER
 
 HANDBOOK = Path(__file__).parent / "fixtures" / "handbook.pdf"
 
@@ -57,7 +58,12 @@ def add_document(uploads_dir: Path, source: Path | None = HANDBOOK) -> UUID:
     with engine.begin() as connection:
         document_id = connection.execute(
             insert(Document)
-            .values(filename="Staff handbook.pdf", sha256=sha256, size_bytes=len(data))
+            .values(
+                user_id=OWNER,
+                filename="Staff handbook.pdf",
+                sha256=sha256,
+                size_bytes=len(data),
+            )
             .returning(Document.id)
         ).scalar_one()
     engine.dispose()

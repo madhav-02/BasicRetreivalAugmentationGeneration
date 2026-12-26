@@ -4,10 +4,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import EMBEDDING_DIMENSIONS, Chunk, Document, DocumentStatus
+from tests.conftest import OWNER
+
+pytestmark = pytest.mark.usefixtures("login")
 
 
 def make_document(sha256: str = "a" * 64) -> Document:
-    return Document(filename="guide.pdf", sha256=sha256, size_bytes=10)
+    return Document(user_id=OWNER, filename="guide.pdf", sha256=sha256, size_bytes=10)
 
 
 def make_chunk(document: Document, position: int, hot: int = 0) -> Chunk:

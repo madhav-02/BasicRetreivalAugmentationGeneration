@@ -226,3 +226,33 @@ def test_only_finished_answers_take_feedback(client: TestClient, use: Use) -> No
     for message_id in (ask(client, "Taxis?")["message_id"], uuid4()):
         url = f"/conversations/messages/{message_id}/feedback"
         assert client.put(url, json={"helpful": True}).status_code == 404
+
+
+def test_someone_elses_chat_does_not_exist_for_you(
+    client: TestClient, stranger: TestClient, use: Use
+) -> None:
+    use(QuestionEmbedder(EXPENSES), ScriptedModel("Up to $45 [1]."))
+    saved = ask(client, "Taxis?")
+    chat = f"/conversations/{saved['conversation_id']}"
+    message = f"/conversations/messages/{saved['message_id']}"
+
+    assert stranger.get("/conversations").json() == []
+    for response in (
+        stranger.get(chat),
+        stranger.patch(chat, json={"title": "Mine now"}),
+        stranger.delete(chat),
+        stranger.put(f"{message}/feedback", json={"helpful": False}),
+        stranger.get(f"{message}/trace"),
+        stranger.get(f"{message}/citations/1/pages/1"),
+    ):
+        assert response.status_code == 404
+        assert "Taxis" not in response.text
+
+    body = {"question": "What was said?", "conversation_id": saved["conversation_id"]}
+    [(name, data)] = parse(stranger.post("/ask", json=body).text)
+    assert (name, "deleted" in data["message"]) == ("error", True)
+
+    [mine] = client.get("/conversations").json()
+    assert mine["title"] == "Taxis?"
+    [only] = read(client, saved["conversation_id"])["messages"]
+    assert only["helpful"] is None

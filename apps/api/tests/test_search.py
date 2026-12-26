@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.db.models import EMBEDDING_DIMENSIONS, Chunk, Document, DocumentStatus
 from app.retrieval.search import Hit, search_chunks
 from app.settings import get_settings
+from tests.conftest import OWNER
 
 MODEL = "voyage-4"
 
@@ -26,7 +27,7 @@ HOURS = direction(0, 0, 1)
 
 
 @pytest.fixture
-def library(database: None) -> Iterator[dict[str, UUID]]:
+def library(login: dict[str, str]) -> Iterator[dict[str, UUID]]:
     """Two ready documents and one still processing, each with known passages."""
     engine = create_engine(get_settings().database_url)
     ids: dict[str, UUID] = {}
@@ -38,7 +39,7 @@ def library(database: None) -> Iterator[dict[str, UUID]]:
         ]:
             ids[name] = connection.execute(
                 insert(Document)
-                .values(filename=name, sha256=name, size_bytes=1, status=status)
+                .values(user_id=OWNER, filename=name, sha256=name, size_bytes=1, status=status)
                 .returning(Document.id)
             ).scalar_one()
 

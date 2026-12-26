@@ -7,8 +7,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.db.models import Chunk, Document, Message, QueryTrace
+from app.db.models import Chunk, Conversation, Document, Message, QueryTrace
 from app.db.session import SessionDep
+from app.logins import ConfirmedUser
 
 router = APIRouter(prefix="/conversations/messages", tags=["traces"])
 
@@ -59,12 +60,13 @@ class TraceOut(BaseModel):
 
 
 @router.get("/{message_id}/trace", responses={404: {"description": "No trace of this answer"}})
-async def read_trace(message_id: UUID, session: SessionDep) -> TraceOut:
+async def read_trace(message_id: UUID, user: ConfirmedUser, session: SessionDep) -> TraceOut:
     row = (
         await session.execute(
             select(Message, QueryTrace)
+            .join(Conversation, Conversation.id == Message.conversation_id)
             .join(QueryTrace, QueryTrace.message_id == Message.id, isouter=True)
-            .where(Message.id == message_id)
+            .where(Message.id == message_id, Conversation.user_id == user.id)
         )
     ).one_or_none()
     if row is None:
@@ -92,7 +94,7 @@ async def read_trace(message_id: UUID, session: SessionDep) -> TraceOut:
         documents = list(
             await session.scalars(
                 select(Document.filename)
-                .where(Document.id.in_(trace.document_ids))
+                .where(Document.id.in_(trace.document_ids), Document.user_id == user.id)
                 .order_by(Document.filename)
             )
         )
