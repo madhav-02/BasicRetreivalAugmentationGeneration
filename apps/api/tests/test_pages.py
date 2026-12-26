@@ -8,7 +8,7 @@ from fpdf import FPDF
 from PIL import Image
 from sqlalchemy import create_engine, text
 
-from app.ingestion.storage import document_path
+from app.files import file_name
 from app.pages import PageError, PageNotFoundError, draw_page, find_passage
 from app.settings import get_settings
 from tests.test_answer import ScriptedModel
@@ -79,7 +79,7 @@ def test_a_source_opens_at_its_page(
     saved = ask(client, "Taxis?")
     uploads_dir.mkdir()
     # The test library uses file names as fingerprints.
-    document_path(uploads_dir, "handbook.pdf", "pdf").write_bytes(pdf.read_bytes())
+    (uploads_dir / file_name("handbook.pdf", "pdf")).write_bytes(pdf.read_bytes())
 
     url = f"/conversations/messages/{saved['message_id']}/citations"
     response = client.get(f"{url}/1/pages/2")

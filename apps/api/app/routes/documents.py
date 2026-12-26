@@ -13,16 +13,16 @@ from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
-from starlette.responses import FileResponse, Response
+from starlette.responses import Response
 
 from app.db.models import Document, DocumentStatus, MessageCitation
 from app.db.session import SessionDep
-from app.ingestion.storage import (
+from app.files import FilesError, MissingFileError, file_name, get_files
+from app.ingestion.checks import (
     EmptyFileError,
     FileTooLargeError,
     UnsupportedFileError,
-    document_path,
-    save_file,
+    check_file,
 )
 from app.jobs import queue_ingest
 from app.logins import ConfirmedUser
@@ -109,8 +109,11 @@ async def _delete_unused_file(session: AsyncSession, sha256: str, kind: str) -> 
     await _lock_file(session, sha256)
     in_use = exists().where(Document.sha256 == sha256, Document.kind == kind)
     if not await session.scalar(select(in_use)):
-        path = document_path(get_settings().uploads_dir, sha256, kind)
-        await asyncio.to_thread(path.unlink, missing_ok=True)
+        try:
+            await get_files().delete(file_name(sha256, kind))
+        except FilesError:
+            # The document itself is gone, so there would be nothing left to try again.
+            logger.exception("The file %s could not be deleted", file_name(sha256, kind))
     await session.commit()
 
 
@@ -155,12 +158,8 @@ async def upload_document(
         if not isinstance(file, UploadFile):
             raise HTTPException(400, "Choose a file to upload")
         try:
-            saved = await asyncio.to_thread(
-                save_file,
-                file.file,
-                file.filename or "",
-                settings.uploads_dir,
-                settings.max_upload_bytes,
+            checked = await asyncio.to_thread(
+                check_file, file.file, file.filename or "", settings.max_upload_bytes
             )
         except EmptyFileError:
             raise HTTPException(400, "This file is empty") from None
@@ -168,12 +167,13 @@ async def upload_document(
             raise HTTPException(415, UNSUPPORTED) from None
         except FileTooLargeError:
             raise too_large from None
+        name = file_name(checked.sha256, checked.kind)
+        await get_files().save(name, file.file)
         filename = display_name(file.filename)
 
     # Someone else may have deleted the same file since it was saved a moment ago.
-    await _lock_file(session, saved.sha256)
-    path = document_path(settings.uploads_dir, saved.sha256, saved.kind)
-    if not await asyncio.to_thread(path.is_file):
+    await _lock_file(session, checked.sha256)
+    if not await get_files().exists(name):
         raise JUST_DELETED
 
     # The database decides what is a duplicate, so two uploads at once can't both win.
@@ -182,9 +182,9 @@ async def upload_document(
         .values(
             user_id=user.id,
             filename=filename,
-            sha256=saved.sha256,
-            size_bytes=saved.size_bytes,
-            kind=saved.kind,
+            sha256=checked.sha256,
+            size_bytes=checked.size_bytes,
+            kind=checked.kind,
         )
         .on_conflict_do_nothing(index_elements=[Document.user_id, Document.sha256])
         .returning(Document)
@@ -193,11 +193,11 @@ async def upload_document(
     if document is None:
         existing = await session.scalar(
             select(Document.filename).where(
-                Document.user_id == user.id, Document.sha256 == saved.sha256
+                Document.user_id == user.id, Document.sha256 == checked.sha256
             )
         )
         # The same text as both .md and .txt: this copy may belong to no document.
-        await _delete_unused_file(session, saved.sha256, saved.kind)
+        await _delete_unused_file(session, checked.sha256, checked.kind)
         if existing is None:
             raise JUST_DELETED
         raise HTTPException(409, f"This file was already uploaded as “{existing}”")
@@ -207,7 +207,7 @@ async def upload_document(
         # again then works instead of being refused as a duplicate.
         await session.execute(delete(Document).where(Document.id == document.id))
         await session.commit()
-        await _delete_unused_file(session, saved.sha256, saved.kind)
+        await _delete_unused_file(session, checked.sha256, checked.kind)
         raise NOT_QUEUED
     return DocumentOut.model_validate(document)
 
@@ -286,13 +286,14 @@ async def page_image(sha256: str, kind: str, page: int, passage: str = "") -> Re
     """A page of an uploaded file as an image, with `passage` highlighted where it is on it."""
     if kind != "pdf":
         raise HTTPException(404, "This kind of file has no pages")
-    path = document_path(get_settings().uploads_dir, sha256, kind)
+    name = file_name(sha256, kind)
     try:
-        image = await draw_page(path, page, passage)
-    except PageNotFoundError:
+        async with get_files().open(name) as path:
+            image = await draw_page(path, page, passage)
+    except (MissingFileError, PageNotFoundError):
         raise HTTPException(404, "There is no such page") from None
     except PageError as error:
-        logger.warning("Page %d of %s: %s", page, path.name, error)
+        logger.warning("Page %d of %s: %s", page, name, error)
         raise HTTPException(500, "This page couldn't be shown") from None
     return Response(image, media_type="image/png")
 
@@ -316,18 +317,18 @@ async def show_page(
 
 @router.get(
     "/{document_id}/file",
-    response_class=FileResponse,
+    response_class=Response,
     responses={404: {"description": "No such document"}},
 )
-async def read_file(document_id: UUID, user: ConfirmedUser, session: SessionDep) -> FileResponse:
+async def read_file(document_id: UUID, user: ConfirmedUser, session: SessionDep) -> Response:
     """The original file. Browsers show it, except a Word file, which they download."""
     document = await _find(session, document_id, user.id)
-    path = document_path(get_settings().uploads_dir, document.sha256, document.kind)
-    if not path.is_file():
+    files, name = get_files(), file_name(document.sha256, document.kind)
+    if not await files.exists(name):
         raise HTTPException(404, "The uploaded file is missing")
-    return FileResponse(
-        path,
-        media_type=MEDIA_TYPES[document.kind],
+    return files.reply(
+        name,
         filename=document.filename,
-        content_disposition_type="attachment" if document.kind == "docx" else "inline",
+        media_type=MEDIA_TYPES[document.kind],
+        disposition="attachment" if document.kind == "docx" else "inline",
     )

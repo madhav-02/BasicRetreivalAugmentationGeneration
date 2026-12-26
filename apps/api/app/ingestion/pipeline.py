@@ -16,11 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.db.models import Chunk, Document, DocumentStatus
 from app.embeddings import Embedder
+from app.files import MissingFileError, file_name, get_files
 from app.ingestion.chunking import chunk_blocks
 from app.ingestion.parsing import ParsedDocument, ParsingError
 from app.ingestion.reading import parse_document
-from app.ingestion.storage import document_path
-from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +46,6 @@ async def ingest_document(
         document.error = None
         await session.commit()
 
-    path = document_path(get_settings().uploads_dir, document.sha256, document.kind)
-    if not path.is_file():
-        await mark_failed(engine, document_id, "The uploaded file is missing. Upload it again.")
-        return
     logger.info(
         "Reading document %s",
         document_id,
@@ -58,8 +53,12 @@ async def ingest_document(
     )
     started = time.perf_counter()
     try:
-        # Reading a PDF takes seconds of CPU time, so keep it off the event loop.
-        parsed = await asyncio.to_thread(parse, path)
+        async with get_files().open(file_name(document.sha256, document.kind)) as path:
+            # Reading a PDF takes seconds of CPU time, so keep it off the event loop.
+            parsed = await asyncio.to_thread(parse, path)
+    except MissingFileError:
+        await mark_failed(engine, document_id, "The uploaded file is missing. Upload it again.")
+        return
     except ParsingError as error:
         await mark_failed(engine, document_id, str(error))
         return

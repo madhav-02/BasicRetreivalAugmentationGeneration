@@ -14,6 +14,7 @@ from app.db.models import Document
 from app.email_links import Purpose, send_link
 from app.emails import EmailError, TemporaryEmailError
 from app.embeddings import Embedder, EmbeddingError, VoyageEmbedder
+from app.files import FilesError
 from app.ingestion.pipeline import ingest_document, mark_failed
 from app.logs import current_request_id, request_context
 from app.settings import get_settings
@@ -131,7 +132,7 @@ async def _ingest(document_id: UUID) -> None:
             document_id,
             extra={"fields": {"error": type(error).__name__}},
         )
-        explained = isinstance(error, EmbeddingError | SpendingLimitError)
+        explained = isinstance(error, EmbeddingError | SpendingLimitError | FilesError)
         reason = str(error) if explained else "Indexing failed unexpectedly."
         await mark_failed(engine, document_id, reason)
         raise
