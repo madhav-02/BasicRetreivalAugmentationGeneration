@@ -15,6 +15,10 @@ x-api: &api
     POSTGRES_PORT: "5432"
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
     DATA_DIR: /data
+    R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+    R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+    R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+    R2_BUCKET: ${R2_BUCKET:-}
     MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
     MAX_PAGES: ${MAX_PAGES:-}
     # Empty values are ignored, so the defaults in app/settings.py apply.

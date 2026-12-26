@@ -115,6 +115,18 @@ Change these in `.env`, then run `make up`.
 | `BACKUPS_KEPT` | How many backups to keep | 7 |
 | `ANSWER_MODEL` | The model that writes the answers | gemini-3.5-flash-lite |
 
+### Keep files in the cloud
+
+Files are kept in `data/uploads` until you set up a private Cloudflare R2 bucket. In `.env`, fill in all four lines that start with `R2_`, then run `make up`. The first 10 GB are free. `.env.example` says which kind of key to make.
+
+Files you uploaded before that stay where they are, and don't open until you copy them over:
+
+```bash
+docker compose exec api python -m app.storage
+```
+
+The nightly backup doesn't include files that are in R2.
+
 ### Write the answers on your own computer
 
 Then nothing goes to Google, but answers take longer. Install [Ollama](https://ollama.com/download), open it and download a model (about 4 GB):

@@ -13,6 +13,10 @@ x-fakes: &fakes
     ANSWER_MODEL: gemini-3.5-flash-lite
     GOOGLE_CLIENT_ID: e2e-not-a-real-client
     GOOGLE_CLIENT_SECRET: e2e-not-a-real-secret
+    R2_ACCOUNT_ID: "" # so that files stay in the volume below
+    R2_ACCESS_KEY_ID: ""
+    R2_SECRET_ACCESS_KEY: ""
+    R2_BUCKET: ""
     RESEND_API_KEY: "" # so that it can't send any emails
   volumes: !override
     - uploads:/data/uploads
