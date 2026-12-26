@@ -5,5 +5,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const id = encodeURIComponent((await params).id);
-  return forwardToApi(request, `/documents/${id}/file`);
+  // To where the file is kept, once that is in the cloud.
+  return forwardToApi(request, `/documents/${id}/file`, { redirects: true });
 }
